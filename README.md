@@ -21,22 +21,30 @@ price-over-the-phone (POTP) calls. No prices anywhere in this app.
   dashed "info needed" tags. Ends at the wall: book the virtual. Booking
   flips to the rehash flow on the same screen, gaps carried over as the agenda.
 
-## Where it's going: live co-drive
+## Live co-drive (built)
 
 Goal: customer on speakerphone opens a link on their smartphone; rep opens
 the same session; both see one build, live. Either the customer builds it
 themselves or the rep walks them through it.
 
-Planned architecture (not built yet):
+How it works:
 
-- Host the static app + a small realtime backend on Cloudflare
-  (Workers + Durable Objects, ~$5/mo) — one Durable Object per session.
-- Session = short code in the link the rep texts mid-call
-  (e.g. `…/s/ABC123`). Customer taps the text; no address to type,
+- `worker.js` — a Cloudflare Worker that serves `index.html` for every
+  non-API route, plus two endpoints: `POST /api/session` allocates a
+  short room code, and `/api/ws?code=…` upgrades to a WebSocket on that
+  room's Durable Object (`BuildSession`). State is persisted in the DO, so
+  late joiners and reconnects converge on the same build.
+- Session = short code in the link the rep shares mid-call
+  (`…/session/ABC123`). Customer taps the text; no address to type,
   no app to install, no login.
-- State sync: every answer/tap broadcasts to both screens. Rep can present
-  the current step; customer answers on their phone.
-- No prices, no customer data stored beyond the live session.
+- State sync: the whole build state (answers, hard questions, mode,
+  question index, outage toggle) broadcasts to both screens on every
+  change. Either side can answer; last write wins.
+- Deploy: `npm install` once, then `npx wrangler deploy`. `wrangler.toml`
+  pins the Worker, the `SESSIONS` Durable Object binding, and the v1
+  migration. `package.json` pins wrangler to a version that runs on
+  Node 22.12+.
+- No prices, no customer data stored beyond the live session state.
   The finished build spec is what the accurate quote gets written from.
 
 ## Working on it

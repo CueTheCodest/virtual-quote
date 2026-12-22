@@ -1,0 +1,19 @@
+name = "virtual-quote"
+main = "worker.js"
+compatibility_date = "2025-10-01"
+
+# index.html is bundled into the Worker as a text module and served for
+# every non-API route, so `npx wrangler deploy` ships the whole site.
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = true
+
+# One Durable Object per live session room, keyed by the share code.
+[[durable_objects.bindings]]
+name = "SESSIONS"
+class_name = "BuildSession"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["BuildSession"]

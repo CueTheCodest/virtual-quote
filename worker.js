@@ -1,0 +1,126 @@
+import INDEX_HTML from "./index.html";
+
+/* Live co-drive sessions: one Durable Object per room, keyed by a short
+   shareable code. The Worker also serves the single-file app for every
+   non-API route, so the whole site deploys from this one Worker. */
+
+const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // no 0/O/1/I ambiguity
+const HTML_HEADERS = {
+  "content-type": "text/html; charset=utf-8",
+  "cache-control": "no-store",
+};
+
+function newCode() {
+  let s = "";
+  for (let i = 0; i < 6; i++) s += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+  return s;
+}
+
+function sessionStub(env, code) {
+  return env.SESSIONS.get(env.SESSIONS.idFromName(code));
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+
+    // Rep asks for a room: allocate a code whose Durable Object doesn't exist yet.
+    if (url.pathname === "/api/session" && request.method === "POST") {
+      for (let i = 0; i < 5; i++) {
+        const code = newCode();
+        const res = await sessionStub(env, code).fetch("https://session/init", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ code }),
+        });
+        const j = await res.json();
+        if (!j.exists) {
+          return Response.json({ code, path: "/session/" + code });
+        }
+      }
+      return new Response("could not allocate a session code", { status: 503 });
+    }
+
+    // Either side joins the room's WebSocket.
+    if (url.pathname === "/api/ws") {
+      const code = (url.searchParams.get("code") || "").toUpperCase();
+      if (!/^[A-Z0-9]{4,12}$/.test(code)) {
+        return new Response("bad session code", { status: 400 });
+      }
+      return sessionStub(env, code).fetch(request);
+    }
+
+    // Everything else is the app itself — solo mode included.
+    return new Response(INDEX_HTML, { headers: HTML_HEADERS });
+  },
+};
+
+export class BuildSession {
+  constructor(ctx, env) {
+    this.ctx = ctx;
+    this.env = env;
+    this.stateLoaded = false;
+    this.state = null;
+  }
+
+  async loadState() {
+    if (!this.stateLoaded) {
+      this.state = (await this.ctx.storage.get("state")) || null;
+      this.stateLoaded = true;
+    }
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+
+    if (url.pathname === "/init" && request.method === "POST") {
+      const existing = await this.ctx.storage.get("code");
+      if (existing) return Response.json({ exists: true });
+      const { code } = await request.json();
+      await this.ctx.storage.put("code", code);
+      return Response.json({ exists: false });
+    }
+
+    if (request.headers.get("Upgrade") !== "websocket") {
+      return new Response("expected websocket", { status: 426 });
+    }
+
+    await this.loadState();
+
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    this.ctx.acceptWebSocket(server);
+    // New joiners get the current build immediately (null = still empty).
+    server.send(JSON.stringify({ type: "hello", state: this.state }));
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws, message) {
+    if (typeof message !== "string") return;
+    let msg;
+    try {
+      msg = JSON.parse(message);
+    } catch {
+      return;
+    }
+    if (msg.type !== "state" || !msg.state) return;
+
+    this.state = msg.state;
+    this.stateLoaded = true;
+    await this.ctx.storage.put("state", this.state);
+
+    // Broadcast to every socket in the room except handled client-side
+    // via the `from` tag (the sender ignores its own echo).
+    const out = JSON.stringify({
+      type: "state",
+      state: this.state,
+      from: msg.clientId || "",
+    });
+    // getWebSockets() survives hibernation; an in-memory set would not.
+    for (const s of this.ctx.getWebSockets()) {
+      try {
+        s.send(out);
+      } catch {}
+    }
+  }
+}

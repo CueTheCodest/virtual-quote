@@ -1,0 +1,7 @@
+{
+  "name": "virtual-quote",
+  "private": true,
+  "devDependencies": {
+    "wrangler": "4.172.1"
+  }
+}

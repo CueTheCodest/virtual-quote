@@ -206,6 +206,17 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
 .sh-list li span:last-child{font-family:"IBM Plex Mono",monospace;font-size:12.5px;color:#41546c;text-align:right;flex:none}
 .sh-p{margin:8px 0 0}
 .sheet-hint{max-width:840px;margin:12px auto 0;color:#54657c;font-size:12.5px;text-align:center}
+/* ---------- live co-drive session ---------- */
+.livebar{display:flex;flex-wrap:wrap;gap:9px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin:0 0 14px;font-size:13.5px}
+.livebar[hidden]{display:none}
+.live-dot{width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 0 5px var(--green-bg);flex:none;animation:livepulse 1.6s ease-in-out infinite}
+@keyframes livepulse{50%{box-shadow:0 0 0 8px transparent}}
+.livebar b{font-weight:800}
+.livebar code{font-family:"IBM Plex Mono",monospace;font-weight:700;background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:4px 9px;letter-spacing:.08em}
+.livebar input{flex:1 1 220px;min-height:40px;border:2px solid var(--line);border-radius:10px;background:var(--surface2);color:var(--ink);font:inherit;font-size:13px;padding:8px 11px}
+.livebar .btn{padding:8px 12px;font-size:13px}
+.livebar .lnote{color:var(--muted);font-size:12.5px;flex-basis:100%}
+@media (prefers-reduced-motion: reduce){.live-dot{animation:none}}
 @media print{
   .wrap{display:none !important}
   #printSheet{display:block !important;position:static !important;overflow:visible;background:#fff;padding:0}
@@ -230,11 +241,22 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
     <div class="mode-note" id="modeNote"></div>
   </div>
 
+  <div class="livebar" id="liveBar" hidden>
+    <span class="live-dot"></span>
+    <b id="liveLabel">Live session</b>
+    <code id="liveCode"></code>
+    <input id="liveLink" type="text" readonly aria-label="Live session link">
+    <button class="btn" id="liveCopy">Copy link</button>
+    <button class="btn" id="liveLeave">Leave</button>
+    <span class="lnote" id="liveNote"></span>
+  </div>
+
   <!-- ============ DIAGRAM ============ -->
   <section class="stage empty" id="stage" aria-label="System diagram">
     <div class="stage-top">
       <div class="status-pill"><span class="live"></span><span id="statusText">Nothing built yet — the picture fills in as we answer</span></div>
       <div class="stage-actions">
+        <button class="btn" id="liveBtn">Start a live session</button>
         <button class="btn" id="outageBtn">⚡ Simulate an outage</button>
         <button class="btn" id="resetBtn">Start over</button>
       </div>
@@ -1109,6 +1131,7 @@ function gotoStep(id){
 function partName(p){ return p===1 ? "Part 1 · The AC" : p===2 ? "Part 2 · The load" : p===3 ? "Part 3 · The build" : "Part 4 · The hard questions"; }
 
 function renderFlow(){
+  queueState();
   var card = document.getElementById("flowCard");
   var list = steps();
   if(finished){ renderFinish(card); return; }
@@ -1154,6 +1177,7 @@ function advance(){
   renderDiagram();
 }
 function afterAnswer(s){
+  queueState();
   renderDiagram(); renderSummary();
   var why = document.getElementById("whyBox");
   if(why && WHY[s.piece]){ why.innerHTML = "<b>Why it matters:</b> "+WHY[s.piece]; why.classList.add("show"); }
@@ -1517,13 +1541,19 @@ var slInput = document.getElementById("sheetLink");
 if(slInput) slInput.addEventListener("input", function(){ sheetLink = slInput.value.trim(); renderPrintSheet(); });
 
 /* ================= modes ================= */
-function setMode(m){
-  mode = m; finished = false;
-  document.getElementById("modeRehash").classList.toggle("active", m==="rehash");
-  document.getElementById("modePotp").classList.toggle("active", m==="potp");
-  document.getElementById("modeNote").innerHTML = m==="rehash"
+function modeNoteHTML(m){
+  return m==="rehash"
     ? "<span><b>Rehash build-out.</b> The full ServiceTitan questionnaire — Part 1 the AC, Part 2 the load, Part 3 the build, Part 4 the hard questions. This is the screen the virtual appointment runs on.</span>"
     : "<span><b>Price over the phone.</b> Not a pricing tool — it's the wall. Whatever the customer can tell us goes on the picture; everything an accurate quote still needs stays tagged on it, in plain sight.</span>";
+}
+function paintMode(){
+  document.getElementById("modeRehash").classList.toggle("active", mode==="rehash");
+  document.getElementById("modePotp").classList.toggle("active", mode==="potp");
+  document.getElementById("modeNote").innerHTML = modeNoteHTML(mode);
+}
+function setMode(m){
+  mode = m; finished = false;
+  paintMode();
   /* land on the first unanswered question in this mode's path */
   var list = steps(); cur = list.length-1;
   for(var i=0;i<list.length;i++){ if(!answered(list[i].id)){ cur = i; break; } }
@@ -1552,6 +1582,7 @@ document.getElementById("outageBtn").addEventListener("click", function(){
   document.getElementById("stage").classList.toggle("outage", outage);
   document.getElementById("utilX").style.display = outage ? "" : "none";
   this.textContent = outage ? "↩ Restore utility power" : "⚡ Simulate an outage";
+  queueState();
   renderDiagram();
 });
 function resetAll(){
@@ -1576,8 +1607,118 @@ document.querySelectorAll(".piece").forEach(function(el){
   });
 });
 
+/* ================= live co-drive session =================
+   One shared build state per room, synced over a WebSocket to a Cloudflare
+   Worker + Durable Object. The solo experience is untouched: without a
+   session code in the URL and without pressing "Start a live session",
+   nothing in this block ever runs. */
+var LS = {ws:null, code:null, role:null, applying:false, timer:null, myId:"", left:false, pendingCode:null};
+(function(){
+  var m = location.pathname.match(/\/session\/([A-Za-z0-9]{4,12})/i) || location.search.match(/[?&]s=([A-Za-z0-9]{4,12})/i);
+  LS.myId = "c"+Math.random().toString(36).slice(2)+Date.now().toString(36);
+  if(m) LS.pendingCode = m[1].toUpperCase();
+})();
+function sessionState(){
+  return {A:A, hard:hard, mode:mode, cur:cur, finished:finished, outage:outage, cameFromPotp:cameFromPotp, carriedGaps:carriedGaps};
+}
+function hasLocalState(){
+  return finished || cur>0 || cameFromPotp || outage || mode==="potp" ||
+    Object.keys(A).length>0 || Object.keys(hard).length>0;
+}
+function queueState(){
+  if(LS.applying || !LS.ws || LS.ws.readyState!==1) return;
+  clearTimeout(LS.timer);
+  LS.timer = setTimeout(function(){
+    if(LS.ws && LS.ws.readyState===1) LS.ws.send(JSON.stringify({type:"state", clientId:LS.myId, state:sessionState()}));
+  }, 60);
+}
+function applyRemote(msg){
+  var s = msg.state; if(!s) return;
+  clearTimeout(LS.timer);
+  LS.applying = true;
+  try{
+    A = s.A || {}; hard = s.hard || {};
+    mode = s.mode==="potp" ? "potp" : "rehash";
+    cur = parseInt(s.cur)||0; finished = !!s.finished;
+    outage = !!s.outage; cameFromPotp = !!s.cameFromPotp;
+    carriedGaps = Array.isArray(s.carriedGaps) ? s.carriedGaps : [];
+    paintMode();
+    var list = steps();
+    if(cur<0) cur = 0; if(cur>=list.length) cur = Math.max(0, list.length-1);
+    document.getElementById("stage").classList.toggle("outage", outage);
+    document.getElementById("utilX").style.display = outage ? "" : "none";
+    document.getElementById("outageBtn").textContent = outage ? "↩ Restore utility power" : "⚡ Simulate an outage";
+    renderFlow(); renderDiagram(); renderSummary();
+  } finally { LS.applying = false; }
+}
+function liveLink(code){ return location.origin + "/session/" + code; }
+function showLiveBar(role, code){
+  document.getElementById("liveBar").hidden = false;
+  document.getElementById("liveLabel").textContent = role==="rep" ? "You’re hosting" : "Live session";
+  document.getElementById("liveCode").textContent = code;
+  var inp = document.getElementById("liveLink");
+  inp.value = liveLink(code);
+  document.getElementById("liveNote").textContent = role==="rep"
+    ? "Send this link — whoever opens it builds on this same screen, live."
+    : "You’re on the rep’s live build — every answer shows up here as it’s given.";
+  var lb = document.getElementById("liveBtn"); if(lb) lb.style.display = "none";
+}
+function connectLive(code, role){
+  LS.code = code; LS.role = role; LS.left = false;
+  showLiveBar(role, code);
+  var proto = location.protocol==="https:" ? "wss:" : "ws:";
+  var ws = new WebSocket(proto+"//"+location.host+"/api/ws?code="+encodeURIComponent(code));
+  LS.ws = ws;
+  ws.onopen = function(){
+    /* push current state only if this side actually has one — a fresh
+       joiner must not blank out a build the room already has */
+    if(hasLocalState()) ws.send(JSON.stringify({type:"state", clientId:LS.myId, state:sessionState()}));
+  };
+  ws.onmessage = function(ev){
+    var msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
+    if(msg.from===LS.myId) return;               /* our own echo */
+    if(msg.type==="state" || msg.type==="hello") applyRemote(msg);
+  };
+  ws.onclose = function(){
+    if(LS.left || LS.code!==code) return;
+    document.getElementById("liveNote").textContent = "Connection dropped — reconnecting…";
+    setTimeout(function(){ if(!LS.left && LS.code===code) connectLive(code, role); }, 2000);
+  };
+}
+async function startLive(){
+  var btn = document.getElementById("liveBtn");
+  if(LS.code || !btn) return;
+  btn.disabled = true;
+  try{
+    var r = await fetch("/api/session", {method:"POST"});
+    if(!r.ok) throw new Error("bad status");
+    var j = await r.json();
+    connectLive(j.code, "rep");
+  }catch(e){
+    btn.disabled = false;
+    alert("Live sessions need the deployed site (npx wrangler deploy). This file still works solo as-is.");
+  }
+}
+document.getElementById("liveBtn").addEventListener("click", startLive);
+document.getElementById("liveCopy").addEventListener("click", function(){
+  var inp = document.getElementById("liveLink");
+  inp.select();
+  function ok(){ var b=document.getElementById("liveCopy"), t=b.textContent; b.textContent="Copied ✓"; setTimeout(function(){ b.textContent=t; },1500); }
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(inp.value).then(ok, function(){ try{ document.execCommand("copy"); ok(); }catch(e){} });
+  else { try{ document.execCommand("copy"); ok(); }catch(e){} }
+});
+document.getElementById("liveLeave").addEventListener("click", function(){
+  LS.left = true;
+  clearTimeout(LS.timer);
+  if(LS.ws) try{ LS.ws.close(); }catch(e){}
+  LS.ws = null; LS.code = null;
+  document.getElementById("liveBar").hidden = true;
+  var lb = document.getElementById("liveBtn"); if(lb) lb.style.display = "";
+});
+
 /* ================= init — bone dry ================= */
 setMode("rehash");
+if(LS.pendingCode) connectLive(LS.pendingCode, "customer");
 </script>
 </body>
 </html>
