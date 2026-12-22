@@ -210,9 +210,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
 .sheet-tools{display:flex;gap:9px;flex-wrap:wrap;align-items:center;max-width:840px;margin:0 auto 14px}
 .sheet-tools .spacer{flex:1}
 .sheet-tools a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
-.sheet-linkrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;max-width:840px;margin:0 auto 14px;background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:11px 14px}
-.sheet-linkrow label{font-size:13px;font-weight:800}
-.sheet-linkrow input{flex:1 1 260px;min-height:44px;border:2px solid var(--line);border-radius:10px;background:var(--surface2);color:var(--ink);font:inherit;font-size:14px;padding:9px 12px}
+.sheet-linkrow{display:none}
 .sheet-doc{background:#fff;color:#16222f;max-width:840px;margin:0 auto;border-radius:8px;box-shadow:0 14px 44px rgba(10,20,35,.28);padding:38px 42px;font-size:14.5px;line-height:1.55}
 .sheet-doc h1{font-size:25px;margin:0 0 6px;letter-spacing:-.01em;font-weight:900}
 .sheet-doc h2{font-size:15.5px;margin:24px 0 6px;padding-bottom:5px;border-bottom:2px solid #16222f;font-weight:900}
@@ -276,7 +274,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
 @media print{
   .wrap{display:none !important}
   #printSheet{display:block !important;position:static !important;overflow:visible;background:#fff;padding:0}
-  .sheet-tools,.sheet-linkrow,.sheet-hint{display:none !important}
+  .sheet-tools,.sheet-hint{display:none !important}
   .sheet-doc{box-shadow:none;max-width:none;padding:0;border-radius:0}
 }
 </style>
@@ -819,10 +817,6 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
     <span class="spacer"></span>
     <a class="btn primary" id="sheetEmail" href="#">Email this summary</a>
   </div>
-  <div class="sheet-linkrow">
-    <label for="sheetLink">Customer link</label>
-    <input id="sheetLink" type="url" inputmode="url" placeholder="Paste the link you send customers — it lands on the print-out and in the email">
-  </div>
   <div class="sheet-doc" id="sheetDoc"></div>
   <p class="sheet-hint">This sheet is the only thing that prints from your browser — print it or save it as a PDF from there, or send it with the email button above.</p>
 </section>
@@ -1183,7 +1177,13 @@ var skipped = {};       // rep-skipped questions — still open items, never dro
 var inHome = false;     // rep marked the outcome as an in-home booking
 var photos = {};        // stepId -> [dataURL...] camera-assist photos, synced live
 var meas = null;        // measurement module state (guided spot walk)
-var sheetLink = "";     // rep-pasted customer link, woven into the print-out and the email
+/* the summary carries the app's own address — derived from the page's
+   location, never typed: the live session's join link when one is up,
+   the plain app address in solo */
+function summaryLink(){
+  if(LS.code) return liveLink(LS.code);
+  return location.origin + "/";
+}
 
 function steps(){
   var list = STEPS.filter(function(s){ return !s.when || s.when(); });
@@ -2222,7 +2222,7 @@ function renderPrintSheet(){
   } else {
     h += '<p class="sh-p">Nothing outstanding — every question on the list has an answer.</p>';
   }
-  h += '<h2>Next step</h2><p class="sh-p">The virtual appointment: this same build, on screen together, confirming the still-needed items and turning this summary into an exact quote.</p>'+(sheetLink ? '<p class="sh-p">Walk through this build yourself: <b>'+sheetLink.replace(/&/g,"&amp;").replace(/</g,"&lt;")+'</b></p>' : '');
+  h += '<h2>Next step</h2><p class="sh-p">The virtual appointment: this same build, on screen together, confirming the still-needed items and turning this summary into an exact quote.</p><p class="sh-p">Walk through this build yourself: <b>'+summaryLink().replace(/&/g,"&amp;").replace(/</g,"&lt;")+'</b></p>';
   doc.innerHTML = h;
   var em = document.getElementById("sheetEmail");
   if(em) em.setAttribute("href", "mailto:?subject="+encodeURIComponent("Your home backup build — summary")+"&body="+encodeURIComponent(buildEmailText()));
@@ -2264,7 +2264,7 @@ function buildEmailText(){
   L.push("");
   L.push("NEXT STEP: the virtual appointment — same build, on screen together — confirms the items above and turns this summary into an exact quote.");
   L.push("");
-  if(sheetLink) L.push("Walk through the build yourself: "+sheetLink);
+  L.push("Walk through the build yourself: "+summaryLink());
   return L.join("\n");
 }
 function openSheet(){
@@ -2275,8 +2275,6 @@ function openSheet(){
 function closeSheet(){ document.body.classList.remove("sheet-open"); }
 var sbBtn = document.getElementById("sheetBack");
 if(sbBtn) sbBtn.addEventListener("click", closeSheet);
-var slInput = document.getElementById("sheetLink");
-if(slInput) slInput.addEventListener("input", function(){ sheetLink = slInput.value.trim(); renderPrintSheet(); });
 
 /* ================= modes ================= */
 function modeNoteHTML(m){
