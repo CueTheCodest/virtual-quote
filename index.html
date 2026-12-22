@@ -1425,6 +1425,14 @@ function renderSummary(){
 
 /* skipped items read "Skipped" on the rep screen; the customer screen
    shows the same plain label with the usual open-item marker */
+/* is a carried-over item still open? hard questions stay open until answered
+   with something other than "don't know"; everything else until answered (a
+   skipped item stays open until it's actually answered) */
+function gapOpen(id){
+  if(HARD_LABELS[id]) return hard[id]===undefined || hard[id]==="dk";
+  return !answered(id) || A[id]==="dk" || !!skipped[id];
+}
+
 function gapTodo(id, verb){ return (!isCustomerView() && skipped[id]) ? "Skipped" : verb; }
 
 function renderGapCard(gaps){
@@ -1450,8 +1458,13 @@ function renderGapCard(gaps){
   } else if(cameFromPotp || gaps.length){
     card.style.display = "";
     card.className = "card agendacard";
+    /* the agenda is what the call left open — carried-over items still
+       unanswered, plus anything newly flagged in the virtual flow */
+    var agenda = [];
+    if(cameFromPotp) carriedGaps.forEach(function(id){ if(gapOpen(id) && agenda.indexOf(id)<0) agenda.push(id); });
+    gaps.forEach(function(id){ if(agenda.indexOf(id)<0) agenda.push(id); });
     card.innerHTML = "<h2>Virtual agenda — carried over from the call</h2><p class='sub'>These were the gaps on the phone. Work them here; each one you answer clears off this list and off the graphic.</p>"+
-      (gaps.length ? '<ul class="gaps">'+gaps.map(function(id){ return '<li><span class="warn" style="color:var(--violet)">●</span><span>'+gapLabel(id)+'</span><span class="todo" style="color:var(--violet)">'+gapTodo(id,"Confirm")+'</span></li>'; }).join("")+"</ul>"
+      (agenda.length ? '<ul class="gaps">'+agenda.map(function(id){ return '<li><span class="warn" style="color:var(--violet)">●</span><span>'+gapLabel(id)+'</span><span class="todo" style="color:var(--violet)">'+gapTodo(id,"Confirm")+'</span></li>'; }).join("")+"</ul>"
                    : '<p class="note"><b>Agenda clear.</b> Every gap from the phone call has an answer now.</p>');
   } else {
     card.style.display = "none";
