@@ -5,7 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
 <link rel="icon" href="data:," />
-<title>Build-Out — Home Backup System Builder</title>
+<title>Virtual Quote — Home Backup, Live with Your Rep</title>
+<meta property="og:type" content="website" />
+<meta property="og:title" content="Virtual Quote" />
+<meta property="og:description" content="Build your home backup system with your rep, live." />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
@@ -41,6 +44,7 @@ button{font-family:inherit;cursor:pointer;min-height:44px}
 
 /* ---------- header ---------- */
 .hero{padding:10px 2px 4px}
+.hero .brand{font-size:12px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
 .hero h1{font-size:clamp(28px,5vw,44px);line-height:.98;letter-spacing:-.02em;margin:0;font-weight:900}
 .hero h1 span{color:var(--amber)}
 .hero p{color:var(--muted);font-size:16px;line-height:1.5;max-width:680px;margin:10px 0 0}
@@ -279,6 +283,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
 <div class="wrap">
 
   <header class="hero">
+    <div class="brand" id="brandName">Build-Out</div>
     <h1>Build the system.<br><span>One answer at a time.</span></h1>
     <p>The picture starts <strong>empty</strong>. Every question below is a question ServiceTitan asks on the job intake — answer it, and only then does that piece appear on the home. The AC and the appliances you choose build a real electrical load, and <strong>the load is what recommends the generator size</strong> — not the other way around.</p>
   </header>
@@ -813,7 +818,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
     <a class="btn primary" id="sheetEmail" href="#">Email this summary</a>
   </div>
   <div class="sheet-linkrow">
-    <label for="sheetLink">Your Build-Out customer link</label>
+    <label for="sheetLink">Customer link</label>
     <input id="sheetLink" type="url" inputmode="url" placeholder="Paste the link you send customers — it lands on the print-out and in the email">
   </div>
   <div class="sheet-doc" id="sheetDoc"></div>
@@ -2026,7 +2031,7 @@ function renderMeas(){
 /* ================= finish ================= */
 function buildSpec(){
   var L = [];
-  L.push("BUILD-OUT SPEC — no prices, scope only");
+  L.push(isCustomerView() ? "VIRTUAL QUOTE — home backup build · no prices" : "BUILD-OUT SPEC — no prices, scope only");
   L.push("Mode: "+(mode==="potp" ? "Price over the phone (stopped at the information wall)" : cameFromPotp ? "Virtual appointment (continued from POTP call)" : "Rehash build-out / virtual appointment"));
   if(inHome) L.push("Outcome: in-home visit booked — the STILL NEEDED list is what the visit confirms.");
   L.push("");
@@ -2126,7 +2131,7 @@ function renderPrintSheet(){
   if(!doc) return;
   var lm = loadMath();
   var dateStr = new Date().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"});
-  var h = '<h1>Home backup build — summary</h1>'+
+  var h = '<h1>'+(isCustomerView() ? "Virtual Quote — your home backup build" : "Home backup build — summary")+'</h1>'+
     '<p class="sh-meta">'+dateStr+' · Built question by question from the homeowner\'s answers · <b>No prices</b> — an exact quote follows verification of anything marked still needed.</p>';
   if(inHome) h += '<p class="sh-p"><b>Outcome:</b> in-home visit booked — items under "Still needed" are what the visit has to confirm.</p>';
   h += '<h2>The build</h2>';
@@ -2314,6 +2319,13 @@ var LS = {ws:null, code:null, role:null, applying:false, timer:null, myId:"", le
    every solo visit are the rep view. A /session/ URL is a customer join
    from the first paint — before any state or hello arrives. */
 function isCustomerView(){ return LS.role==="customer"; }
+/* the customer-facing name is "Virtual Quote"; rep host and solo keep
+   "Build-Out" — same rule as the hard-question labels */
+function paintName(){
+  var cust = isCustomerView();
+  document.title = cust ? "Virtual Quote — Home Backup, Live with Your Rep" : "Build-Out — Home Backup System Builder";
+  var b = document.getElementById("brandName"); if(b) b.textContent = cust ? "Virtual Quote" : "Build-Out";
+}
 function sessionState(){
   return {A:A, hard:hard, mode:mode, cur:cur, finished:finished, outage:outage, cameFromPotp:cameFromPotp, carriedGaps:carriedGaps, skipped:skipped, inHome:inHome, photos:photos, meas:meas};
 }
@@ -2375,6 +2387,7 @@ function connectLive(code, role){
   LS.code = code; LS.role = role; LS.left = false;
   if(role==="rep"){ try{ localStorage.setItem("bldLastSession", code); }catch(e){} }
   showLiveBar(role, code);
+  paintName();
   var proto = location.protocol==="https:" ? "wss:" : "ws:";
   var ws = new WebSocket(proto+"//"+location.host+"/api/ws?code="+encodeURIComponent(code));
   LS.ws = ws;
@@ -2439,6 +2452,7 @@ document.getElementById("liveLeave").addEventListener("click", function(){
   document.getElementById("liveBar").hidden = true;
   var lb = document.getElementById("liveBtn"); if(lb) lb.style.display = "";
   document.getElementById("liveRejoin").hidden = true;
+  paintName();
 });
 document.getElementById("liveRejoin").addEventListener("click", function(){
   var c = document.getElementById("liveCode").textContent;
@@ -2447,6 +2461,7 @@ document.getElementById("liveRejoin").addEventListener("click", function(){
 
 /* ================= init — bone dry ================= */
 setMode("rehash");
+paintName();
 if(LS.pendingCode){
   document.getElementById("jcCode").textContent = LS.pendingCode;
   connectLive(LS.pendingCode, "customer");
