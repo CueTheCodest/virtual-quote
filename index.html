@@ -1,0 +1,1583 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Build-Out — Home Backup System Builder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#eef1f5; --surface:#ffffff; --surface2:#f6f8fa; --surface3:#e8edf3;
+  --ink:#0f1b2d; --muted:#5b6b82; --line:#d7dee8;
+  --amber:#e8930c; --amber-bg:#fdf0d9;
+  --green:#0a9668; --green-bg:#dcf5ea;
+  --blue:#1f5fd6; --blue-bg:#dfeaff;
+  --violet:#6d4bd8; --violet-bg:#e9e2fd;
+  --red:#d64545; --red-bg:#fde3e3;
+  --teal:#0e7c86; --teal-bg:#d8f1f3;
+  --shadow:0 10px 30px rgba(15,27,45,.09);
+  --radius:18px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0a101d; --surface:#131d30; --surface2:#182338; --surface3:#1f2d47;
+    --ink:#edf2f9; --muted:#9aabc2; --line:#273650;
+    --amber-bg:#3a2a08; --green-bg:#07392a; --blue-bg:#12294f; --violet-bg:#271c4d; --red-bg:#451a1a; --teal-bg:#0a3036;
+    --shadow:0 10px 30px rgba(0,0,0,.35);
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:"Archivo",system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+button{font-family:inherit;cursor:pointer;min-height:44px}
+.mono{font-family:"IBM Plex Mono",monospace}
+.wrap{max-width:1180px;margin:0 auto;padding:18px 16px 48px}
+
+/* ---------- header ---------- */
+.hero{padding:10px 2px 4px}
+.hero h1{font-size:clamp(28px,5vw,44px);line-height:.98;letter-spacing:-.02em;margin:0;font-weight:900}
+.hero h1 span{color:var(--amber)}
+.hero p{color:var(--muted);font-size:16px;line-height:1.5;max-width:680px;margin:10px 0 0}
+.hero p strong{color:var(--ink)}
+
+/* ---------- mode switch ---------- */
+.modebar{display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;margin:18px 0 12px}
+.modeseg{display:flex;background:var(--surface);border:2px solid var(--line);border-radius:15px;padding:4px;gap:4px;flex:1 1 340px}
+.modeseg button{flex:1;border:none;background:transparent;color:var(--muted);border-radius:11px;padding:10px 12px;font-weight:800;font-size:14.5px;line-height:1.25;text-align:left}
+.modeseg button small{display:block;font-size:11.5px;font-weight:600;opacity:.75;margin-top:2px}
+.modeseg button.active{background:var(--ink);color:var(--bg)}
+.modeseg button.active small{opacity:.8}
+.mode-note{flex:1 1 300px;background:var(--surface);border:1px solid var(--line);border-radius:15px;padding:11px 14px;font-size:13.5px;line-height:1.5;color:var(--muted);display:flex;align-items:center}
+.mode-note b{color:var(--ink)}
+
+/* ---------- diagram card ---------- */
+.stage{background:var(--surface);border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow);overflow:hidden}
+.stage-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line)}
+.status-pill{display:flex;align-items:center;gap:9px;font-weight:800;font-size:14px}
+.status-pill .live{width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 0 5px var(--green-bg);flex:none}
+.stage.empty .status-pill .live{background:var(--muted);box-shadow:0 0 0 5px var(--surface3)}
+.stage.outage .status-pill .live{background:var(--amber);box-shadow:0 0 0 5px var(--amber-bg)}
+.stage-actions{display:flex;gap:8px;flex-wrap:wrap}
+.btn{border-radius:12px;border:2px solid var(--line);background:var(--surface2);color:var(--ink);font-weight:800;font-size:14px;padding:9px 14px}
+.btn.primary{background:var(--amber);border-color:var(--amber);color:#1a1200}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn:active{transform:scale(.98)}
+.diagram{position:relative}
+.diagram svg{display:block;width:100%;height:auto}
+.outage-banner{display:none;margin:0;padding:11px 16px;background:#1a1200;color:#ffd88a;font-weight:700;font-size:14px;line-height:1.45}
+.stage.outage .outage-banner{display:block}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;padding:11px 16px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);font-weight:600}
+.legend b{color:var(--ink)}
+.swatch{display:inline-block;width:18px;height:4px;border-radius:2px;vertical-align:middle;margin-right:5px}
+
+/* SVG pieces — hidden until the flow answers for them */
+.piece{cursor:pointer;opacity:0;pointer-events:none;transform:translateY(12px) scale(.96);transform-box:fill-box;transform-origin:center;transition:opacity .45s ease,transform .45s ease}
+.piece.shown{opacity:1;pointer-events:auto;transform:none}
+.piece.partial .body{stroke-dasharray:7 5}
+.piece .halo{opacity:0;transition:opacity .2s}
+.piece.selected .halo{opacity:1}
+.needtag{opacity:0;pointer-events:none;transition:opacity .4s}
+.needtag.shown{opacity:1}
+.flow{stroke-dasharray:7 7;animation:dash 1.1s linear infinite;transition:opacity .3s}
+@keyframes dash{to{stroke-dashoffset:-14}}
+.flow.off{animation:none;opacity:0}
+.win{transition:fill .4s}
+.stage.outage .win{fill:#ffd166 !important}
+@media (prefers-reduced-motion: reduce){.flow{animation:none}*{transition:none !important}}
+
+/* ---------- layout below stage ---------- */
+.grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px}
+@media(min-width:960px){.grid{grid-template-columns:1.15fr .85fr;align-items:start}.sticky{position:sticky;top:14px}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px}
+.card h2{margin:0 0 4px;font-size:20px;letter-spacing:-.01em;font-weight:900}
+.card .sub{color:var(--muted);font-size:13.5px;line-height:1.5;margin:0 0 14px}
+
+/* ---------- question flow ---------- */
+.partline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.partchip{font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;background:var(--amber-bg);color:var(--amber);border-radius:999px;padding:5px 11px}
+.partchip.p3{background:var(--red-bg);color:var(--red)}
+.stepcount{font-size:12px;font-weight:700;color:var(--muted)}
+.carryflag{font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;background:var(--violet-bg);color:var(--violet);border-radius:999px;padding:5px 11px}
+.prog{height:8px;border-radius:5px;background:var(--surface3);overflow:hidden;margin:10px 0 16px}
+.prog i{display:block;height:100%;background:var(--amber);border-radius:5px;transition:width .4s}
+.qtext{font-size:clamp(20px,3.4vw,25px);font-weight:900;letter-spacing:-.01em;line-height:1.2;margin:0}
+.stfield{font-family:"IBM Plex Mono",monospace;font-size:11.5px;color:var(--muted);margin:7px 0 0}
+.qhelp{color:var(--muted);font-size:14px;line-height:1.55;margin:9px 0 0}
+.qhelp b{color:var(--ink)}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:9px;margin-top:16px}
+.chips button{border:2px solid var(--line);background:var(--surface2);color:var(--ink);border-radius:13px;padding:12px;font-weight:800;font-size:14.5px;text-align:left;line-height:1.3;min-height:52px}
+.chips button small{display:block;font-weight:600;font-size:12px;color:var(--muted);margin-top:3px}
+.chips button.active{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.chips button.active small{color:var(--bg);opacity:.75}
+.chips button.dk{border-style:dashed}
+.whybox{font-size:14px;line-height:1.6;background:var(--amber-bg);border-radius:12px;padding:12px 14px;margin-top:16px;display:none}
+.whybox.show{display:block}
+.whybox b{color:var(--amber)}
+body.dark .whybox b{color:var(--amber)}
+.qnav{display:flex;gap:9px;margin-top:18px;flex-wrap:wrap}
+.qnav .spacer{flex:1}
+.note{font-size:13px;color:var(--muted);line-height:1.55;background:var(--surface2);border-radius:11px;padding:11px 12px;margin-top:14px}
+.note b{color:var(--ink)}
+.opt-label{font-size:11.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:16px 0 7px}
+.seg{display:flex;flex-wrap:wrap;gap:7px}
+.seg button{border:2px solid var(--line);background:var(--surface);color:var(--ink);border-radius:11px;padding:9px 13px;font-weight:700;font-size:13.5px;min-height:40px}
+.seg button.active{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+
+/* battery lab */
+.batt-lab{margin-top:16px;border-top:1px dashed var(--line);padding-top:14px}
+.batt-gauge{height:30px;border-radius:9px;background:var(--surface3);overflow:hidden;display:flex;gap:2px;padding:3px}
+.batt-gauge i{flex:1;border-radius:5px;background:var(--line);transition:background .3s}
+.batt-gauge i.full{background:var(--green)}
+.batt-big{font-size:34px;font-weight:900;letter-spacing:-.02em}
+.batt-big small{font-size:15px;color:var(--muted);font-weight:700}
+.stepper{display:flex;align-items:center;gap:10px}
+.stepper button{width:46px;height:46px;border-radius:13px;border:2px solid var(--line);background:var(--surface);color:var(--ink);font-size:22px;font-weight:900;line-height:1}
+.mods{display:flex;gap:6px;margin:10px 0}
+.mods i{flex:1;height:44px;border-radius:9px;border:2px solid var(--line);background:var(--surface2);display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:800;color:var(--muted)}
+.mods i.full{background:var(--green-bg);border-color:var(--green);color:var(--green)}
+.runtime{margin-top:12px;display:grid;gap:9px}
+.runtime .r{display:grid;grid-template-columns:118px 1fr 58px;gap:9px;align-items:center;font-size:12.5px;font-weight:700}
+.runtime .bar{height:10px;background:var(--surface3);border-radius:5px;overflow:hidden}
+.runtime .bar i{display:block;height:100%;background:var(--green);border-radius:5px;transition:width .4s}
+.runtime .hrs{text-align:right;font-family:"IBM Plex Mono",monospace;font-size:12.5px}
+
+/* ---------- summary / gaps ---------- */
+.count-row{display:flex;gap:10px;margin-bottom:14px}
+.count-box{flex:1;background:var(--surface2);border:1px solid var(--line);border-radius:13px;padding:12px;text-align:center}
+.count-box .n{font-size:26px;font-weight:900}
+.count-box .l{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+ul.inc,ul.loads,ul.gaps{list-style:none;margin:0;padding:0;display:grid;gap:0}
+ul.inc li{display:flex;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line);font-size:14px;align-items:baseline;width:100%;background:none;border-top:none;border-left:none;border-right:none;color:var(--ink);text-align:left;font-family:inherit}
+ul.inc li:last-child{border-bottom:none}
+ul.inc .ck{color:var(--green);font-weight:900;flex:none}
+ul.inc .spec{margin-left:auto;font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--muted);text-align:right;flex:none}
+ul.inc li.missing{color:var(--muted)}
+ul.inc li.missing .ck{color:var(--line)}
+ul.inc li.tappable{cursor:pointer}
+ul.inc li.tappable:hover{background:var(--surface2)}
+.loads li{display:flex;gap:9px;align-items:center;padding:7px 2px;font-size:14px;border-bottom:1px solid var(--line)}
+.loads li:last-child{border-bottom:none}
+.loads .pip{width:10px;height:10px;border-radius:50%;flex:none}
+.loads .pip.y{background:var(--green)} .loads .pip.n{background:var(--line)} .loads .pip.b{background:var(--violet)}
+.loads .src{margin-left:auto;font-size:11.5px;color:var(--muted);font-weight:700;flex:none}
+.gaps li{display:flex;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line);font-size:14px;align-items:baseline}
+.gaps li:last-child{border-bottom:none}
+.gaps .warn{color:var(--red);font-weight:900;flex:none}
+.gaps .todo{margin-left:auto;font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--red);flex:none}
+.gapcard{border-color:var(--red)}
+.agendacard{border-color:var(--violet)}
+.compare{margin-top:14px;background:var(--surface2);border:1px solid var(--line);border-radius:13px;padding:13px}
+.compare h3{margin:0 0 8px;font-size:14px}
+.compare p{margin:0;font-size:13.5px;line-height:1.55;color:var(--muted)}
+.compare p b{color:var(--ink)}
+.specbox{width:100%;min-height:170px;border:2px solid var(--line);border-radius:12px;background:var(--surface2);color:var(--ink);font-family:"IBM Plex Mono",monospace;font-size:12.5px;line-height:1.6;padding:12px;margin-top:12px;resize:vertical}
+.foot{color:var(--muted);font-size:12.5px;line-height:1.55;text-align:center;margin-top:22px;padding:0 10px}
+
+/* load panel */
+.loadpanel{margin-top:16px;background:var(--surface2);border:1px solid var(--line);border-radius:13px;padding:13px 14px}
+.lp-row{display:flex;justify-content:space-between;gap:12px;font-size:13.5px;font-weight:700;padding:3px 0}
+.lp-row b{font-family:"IBM Plex Mono",monospace}
+.lp-rec{margin-top:9px;padding-top:9px;border-top:1px dashed var(--line);font-size:14px;line-height:1.55}
+.lp-rec b{color:var(--amber)}
+.lp-rec.lp-warn{color:var(--red);font-weight:700}
+
+/* print / email summary sheet */
+#printSheet{display:none}
+body.sheet-open{overflow:hidden}
+body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;overflow:auto;background:#dde2e8;padding:18px 14px 44px}
+.sheet-tools{display:flex;gap:9px;flex-wrap:wrap;align-items:center;max-width:840px;margin:0 auto 14px}
+.sheet-tools .spacer{flex:1}
+.sheet-tools a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.sheet-linkrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;max-width:840px;margin:0 auto 14px;background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:11px 14px}
+.sheet-linkrow label{font-size:13px;font-weight:800}
+.sheet-linkrow input{flex:1 1 260px;min-height:44px;border:2px solid var(--line);border-radius:10px;background:var(--surface2);color:var(--ink);font:inherit;font-size:14px;padding:9px 12px}
+.sheet-doc{background:#fff;color:#16222f;max-width:840px;margin:0 auto;border-radius:8px;box-shadow:0 14px 44px rgba(10,20,35,.28);padding:38px 42px;font-size:14.5px;line-height:1.55}
+.sheet-doc h1{font-size:25px;margin:0 0 6px;letter-spacing:-.01em;font-weight:900}
+.sheet-doc h2{font-size:15.5px;margin:24px 0 6px;padding-bottom:5px;border-bottom:2px solid #16222f;font-weight:900}
+.sh-meta{color:#54657c;margin:0}
+.sh-list{list-style:none;margin:0;padding:0}
+.sh-list li{display:flex;justify-content:space-between;gap:16px;padding:6px 0;border-bottom:1px solid #e4e9ef}
+.sh-list li span:last-child{font-family:"IBM Plex Mono",monospace;font-size:12.5px;color:#41546c;text-align:right;flex:none}
+.sh-p{margin:8px 0 0}
+.sheet-hint{max-width:840px;margin:12px auto 0;color:#54657c;font-size:12.5px;text-align:center}
+@media print{
+  .wrap{display:none !important}
+  #printSheet{display:block !important;position:static !important;overflow:visible;background:#fff;padding:0}
+  .sheet-tools,.sheet-linkrow,.sheet-hint{display:none !important}
+  .sheet-doc{box-shadow:none;max-width:none;padding:0;border-radius:0}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <h1>Build the system.<br><span>One answer at a time.</span></h1>
+    <p>The picture starts <strong>empty</strong>. Every question below is a question ServiceTitan asks on the job intake — answer it, and only then does that piece appear on the home. The AC and the appliances you choose build a real electrical load, and <strong>the load is what recommends the generator size</strong> — not the other way around.</p>
+  </header>
+
+  <div class="modebar">
+    <div class="modeseg" role="group" aria-label="Build-out mode">
+      <button id="modeRehash" class="active">Rehash build-out<small>Full questionnaire · builds the accurate quote · runs the virtual appointment</small></button>
+      <button id="modePotp">Price over the phone<small>Shows what's still missing — why a phone price can't be accurate yet</small></button>
+    </div>
+    <div class="mode-note" id="modeNote"></div>
+  </div>
+
+  <!-- ============ DIAGRAM ============ -->
+  <section class="stage empty" id="stage" aria-label="System diagram">
+    <div class="stage-top">
+      <div class="status-pill"><span class="live"></span><span id="statusText">Nothing built yet — the picture fills in as we answer</span></div>
+      <div class="stage-actions">
+        <button class="btn" id="outageBtn">⚡ Simulate an outage</button>
+        <button class="btn" id="resetBtn">Start over</button>
+      </div>
+    </div>
+
+    <div class="diagram">
+      <svg viewBox="0 0 960 560" role="img" aria-label="Diagram of a home backup power system that fills in as questions are answered">
+        <defs>
+          <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#a8cdf5"/><stop offset=".7" stop-color="#dcebfb"/><stop offset="1" stop-color="#eef4ea"/>
+          </linearGradient>
+          <linearGradient id="grassGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#b9d29a"/><stop offset="1" stop-color="#8fae6d"/>
+          </linearGradient>
+          <linearGradient id="genGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d9e1ea"/>
+          </linearGradient>
+          <linearGradient id="tankGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#e6ecf3"/><stop offset="1" stop-color="#aebccb"/>
+          </linearGradient>
+          <linearGradient id="roofGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#96604a"/><stop offset="1" stop-color="#7a4a35"/>
+          </linearGradient>
+          <linearGradient id="houseGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#fbf7ee"/><stop offset="1" stop-color="#f0e8d8"/>
+          </linearGradient>
+        </defs>
+
+        <!-- sky -->
+        <rect x="0" y="0" width="960" height="404" fill="url(#skyGrad)"/>
+        <g>
+          <circle cx="882" cy="66" r="27" fill="#ffd166"/>
+          <g stroke="#ffd166" stroke-width="4" stroke-linecap="round" opacity=".75">
+            <path d="M882 22 v-10 M882 110 v10 M838 66 h-10 M926 66 h10 M851 35 l-7 -7 M913 35 l7 -7 M851 97 l-7 7 M913 97 l7 7"/>
+          </g>
+          <g fill="#ffffff" opacity=".92">
+            <ellipse cx="150" cy="72" rx="52" ry="17"/><ellipse cx="182" cy="60" rx="36" ry="14"/><ellipse cx="118" cy="60" rx="28" ry="12"/>
+            <ellipse cx="452" cy="48" rx="42" ry="13"/><ellipse cx="478" cy="38" rx="28" ry="11"/>
+          </g>
+          <path d="M300 96 q6 -6 12 0 q6 -6 12 0 M338 82 q5 -5 10 0 q5 -5 10 0" fill="none" stroke="#5b6b82" stroke-width="2" stroke-linecap="round"/>
+        </g>
+        <!-- distant trees -->
+        <g fill="#7d9b6a" opacity=".55">
+          <circle cx="36" cy="382" r="26"/><circle cx="86" cy="390" r="20"/><circle cx="300" cy="386" r="18"/><circle cx="540" cy="384" r="22"/>
+        </g>
+        <!-- ground -->
+        <rect x="0" y="392" width="960" height="168" fill="url(#grassGrad)"/>
+        <rect x="0" y="392" width="960" height="5" fill="#7d9b6a"/>
+        <g stroke="#7d9b6a" stroke-width="2" stroke-linecap="round" opacity=".8">
+          <path d="M120 520 v-8 M132 522 v-6 M420 528 v-8 M700 516 v-7 M880 530 v-8 M250 540 v-6"/>
+        </g>
+        <!-- walkway -->
+        <path d="M742 470 L726 560 M806 470 L830 560" stroke="#c9bfa8" stroke-width="3" fill="none"/>
+        <path d="M738 500 h76 M732 530 h90" stroke="#c9bfa8" stroke-width="3"/>
+
+        <!-- utility pole (existing service — always there) -->
+        <g>
+          <rect x="58" y="150" width="10" height="320" rx="3" fill="#8a6f4d"/>
+          <rect x="26" y="168" width="76" height="8" rx="3" fill="#8a6f4d"/>
+          <rect x="76" y="188" width="30" height="42" rx="7" fill="#9fb0c3" stroke="#5b6b82" stroke-width="2"/>
+          <circle cx="38" cy="162" r="5" fill="#5b6b82"/><circle cx="63" cy="162" r="5" fill="#5b6b82"/><circle cx="88" cy="162" r="5" fill="#5b6b82"/>
+          <text x="63" y="496" text-anchor="middle" font-size="12" font-weight="700" fill="#47603a">UTILITY</text>
+        </g>
+        <path id="wireUtil" d="M72 172 C 280 118, 460 140, 606 208" fill="none" stroke="#33465e" stroke-width="3"/>
+        <g id="utilX" style="display:none">
+          <path d="M292 112 l26 26 M318 112 l-26 26" stroke="#d64545" stroke-width="6" stroke-linecap="round"/>
+        </g>
+
+        <!-- power flow lines -->
+        <path id="flowGen" class="flow off" d="M486 396 H 600" fill="none" stroke="#e8930c" stroke-width="5"/>
+        <path id="flowBatt" class="flow off" d="M700 348 H 792 M 700 400 H 792" fill="none" stroke="#6d4bd8" stroke-width="4"/>
+        <path id="gasLine" d="M252 424 C 262 424, 268 420, 288 414" fill="none" stroke="#e8930c" stroke-width="3.5" stroke-dasharray="2 7" stroke-linecap="round" opacity="0"/>
+
+        <!-- FUEL: propane tank (above ground) -->
+        <g class="piece" data-piece="fuel" id="svg-fuel-tank">
+          <rect class="halo" x="100" y="384" width="150" height="76" rx="18" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <rect class="body" x="110" y="398" width="126" height="44" rx="22" fill="url(#tankGrad)" stroke="#5b6b82" stroke-width="2.5"/>
+          <rect x="160" y="386" width="26" height="13" rx="4" fill="#5b6b82"/>
+          <circle cx="216" cy="408" r="7" fill="#fff" stroke="#5b6b82" stroke-width="2"/>
+          <path d="M216 408 l4 -4" stroke="#d64545" stroke-width="2"/>
+          <rect x="126" y="442" width="10" height="12" fill="#5b6b82"/><rect x="210" y="442" width="10" height="12" fill="#5b6b82"/>
+          <text id="tankLabel" x="168" y="426" text-anchor="middle" font-size="13" font-weight="800" fill="#33465e">500 gal LP</text>
+          <text x="173" y="492" text-anchor="middle" font-size="12" font-weight="700" fill="#47603a">FUEL</text>
+        </g>
+        <!-- FUEL: buried tank variant -->
+        <g class="piece" data-piece="fuel" id="svg-fuel-buried" style="display:none">
+          <rect class="halo" x="100" y="384" width="150" height="100" rx="18" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <path d="M160 398 a13 10 0 0 1 26 0 z" fill="#5b6b82"/>
+          <rect class="body" x="110" y="428" width="126" height="44" rx="22" fill="url(#tankGrad)" stroke="#5b6b82" stroke-width="2.5" stroke-dasharray="6 4" opacity=".75"/>
+          <text id="tankLabelB" x="168" y="456" text-anchor="middle" font-size="13" font-weight="800" fill="#33465e">500 gal LP</text>
+          <text x="173" y="492" text-anchor="middle" font-size="12" font-weight="700" fill="#47603a">FUEL · BURIED</text>
+        </g>
+        <!-- FUEL: natural gas meter (alt) -->
+        <g class="piece" data-piece="fuel" id="svg-fuel-ng" style="display:none">
+          <rect class="halo" x="126" y="378" width="96" height="84" rx="14" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <rect class="body" x="136" y="390" width="76" height="58" rx="10" fill="url(#tankGrad)" stroke="#5b6b82" stroke-width="2.5"/>
+          <circle cx="174" cy="412" r="12" fill="#fff" stroke="#5b6b82" stroke-width="2"/>
+          <path d="M174 412 l7 -6" stroke="#d64545" stroke-width="2.5"/>
+          <rect x="166" y="448" width="16" height="14" fill="#5b6b82"/>
+          <text x="174" y="438" text-anchor="middle" font-size="10.5" font-weight="800" fill="#33465e">GAS METER</text>
+          <text x="173" y="492" text-anchor="middle" font-size="12" font-weight="700" fill="#47603a">FUEL</text>
+        </g>
+
+        <!-- PAD + GENERATOR -->
+        <g class="piece" data-piece="pad" id="svg-pad">
+          <rect class="halo" x="270" y="444" width="222" height="32" rx="8" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <rect class="body" x="278" y="452" width="206" height="17" rx="5" fill="#aeb9c6" stroke="#7c8a9c" stroke-width="2"/>
+          <path d="M292 460 h180" stroke="#8fa0b3" stroke-width="2" stroke-dasharray="10 8"/>
+        </g>
+        <g class="piece" data-piece="generator" id="svg-generator">
+          <rect class="halo" x="286" y="336" width="198" height="120" rx="16" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <ellipse cx="385" cy="452" rx="92" ry="7" fill="#000" opacity=".12"/>
+          <rect class="body" x="296" y="346" width="178" height="102" rx="12" fill="url(#genGrad)" stroke="#33465e" stroke-width="3"/>
+          <rect x="296" y="346" width="178" height="27" rx="12" fill="#33465e"/>
+          <text id="genBrand" x="385" y="364" text-anchor="middle" font-size="12.5" font-weight="800" fill="#ffd88a">GENERATOR</text>
+          <g stroke="#9fb0c3" stroke-width="4" stroke-linecap="round">
+            <path d="M318 388 h76"/><path d="M318 404 h76"/><path d="M318 420 h76"/>
+          </g>
+          <circle cx="446" cy="402" r="17" fill="#dcf5ea" stroke="#0a9668" stroke-width="2.5"/>
+          <path d="M447 390 l-7 13 h6 l-3 11 12 -15 h-7 z" fill="#0a9668"/>
+          <g id="boostBadge" style="display:none">
+            <rect x="312" y="424" width="118" height="17" rx="8" fill="#6d4bd8"/>
+            <text x="371" y="436" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">⚡ POWERBOOST</text>
+          </g>
+          <text id="genLabel" x="385" y="492" text-anchor="middle" font-size="13" font-weight="800" fill="#47603a">24 kW</text>
+        </g>
+        <!-- monitoring wifi -->
+        <g class="piece" data-piece="monitoring" id="svg-monitoring">
+          <g fill="none" stroke="#1f5fd6" stroke-width="4" stroke-linecap="round">
+            <path d="M359 320 a36 36 0 0 1 52 0"/><path d="M369 304 a22 22 0 0 1 32 0"/>
+          </g>
+          <circle cx="385" cy="330" r="5" fill="#1f5fd6"/>
+        </g>
+        <!-- cold weather kit -->
+        <g class="piece" data-piece="cold" id="svg-cold">
+          <g stroke="#0e7c86" stroke-width="3" stroke-linecap="round">
+            <path d="M322 470 v14 M314 477 h16 M316 471 l12 12 M328 471 l-12 12"/>
+            <path d="M444 470 v14 M436 477 h16 M438 471 l12 12 M450 471 l-12 12"/>
+          </g>
+        </g>
+
+        <!-- HOUSE (the setting — always there) -->
+        <g>
+          <rect x="852" y="128" width="26" height="62" fill="#a08b72" stroke="#7c6a54" stroke-width="2"/>
+          <path d="M584 256 L771 148 L958 256 Z" fill="url(#roofGrad)"/>
+          <g stroke="#6d4230" stroke-width="2" opacity=".6">
+            <path d="M620 232 L922 232 M656 208 L886 208 M694 184 L848 184"/>
+          </g>
+          <rect x="596" y="252" width="350" height="218" fill="url(#houseGrad)" stroke="#cbbfa5" stroke-width="2"/>
+          <g stroke="#e0d5bd" stroke-width="2"><path d="M596 292 h350 M596 332 h350 M596 412 h350"/></g>
+          <rect x="602" y="206" width="8" height="48" fill="#5b6b82"/>
+          <rect class="win" x="884" y="296" width="46" height="54" rx="5" fill="#bcd7f5" stroke="#8aa5c4" stroke-width="2"/>
+          <path d="M907 296 v54 M884 323 h46" stroke="#8aa5c4" stroke-width="2"/>
+          <rect x="742" y="356" width="54" height="114" rx="4" fill="#8a6f4d"/>
+          <circle cx="786" cy="418" r="4" fill="#33465e"/>
+          <rect x="752" y="372" width="34" height="30" rx="3" fill="#bcd7f5" stroke="#6d5138" stroke-width="2"/>
+          <g fill="#5d8a4e"><ellipse cx="620" cy="462" rx="26" ry="12"/><ellipse cx="922" cy="462" rx="30" ry="13"/><ellipse cx="716" cy="466" rx="20" ry="9"/></g>
+          <g fill="#e8930c"><circle cx="612" cy="456" r="3.5"/><circle cx="630" cy="458" r="3.5"/><circle cx="916" cy="455" r="3.5"/><circle cx="934" cy="458" r="3.5"/></g>
+          <text x="771" y="130" text-anchor="middle" font-size="12" font-weight="700" fill="#47603a">THE HOME</text>
+        </g>
+
+        <!-- ATS on house wall -->
+        <g class="piece" data-piece="ats" id="svg-ats">
+          <rect class="halo" x="598" y="290" width="58" height="96" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <rect class="body" x="606" y="298" width="42" height="80" rx="7" fill="#33465e" stroke="#1d2c42" stroke-width="2"/>
+          <circle id="atsLight" cx="627" cy="314" r="5" fill="#35d99a"/>
+          <rect x="616" y="330" width="22" height="5" rx="2" fill="#8fa5bd"/>
+          <rect x="616" y="341" width="22" height="5" rx="2" fill="#8fa5bd"/>
+          <rect x="616" y="352" width="22" height="5" rx="2" fill="#8fa5bd"/>
+          <text x="627" y="402" text-anchor="middle" font-size="11.5" font-weight="800" fill="#33465e">ATS</text>
+        </g>
+
+        <!-- PANEL inside -->
+        <g class="piece" data-piece="panel" id="svg-panel">
+          <rect class="halo" x="660" y="284" width="66" height="106" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <rect class="body" x="668" y="292" width="50" height="90" rx="6" fill="#e3e9f0" stroke="#5b6b82" stroke-width="2.5"/>
+          <g fill="#5b6b82"><rect x="676" y="302" width="14" height="6" rx="2"/><rect x="696" y="302" width="14" height="6" rx="2"/><rect x="676" y="314" width="14" height="6" rx="2"/><rect x="696" y="314" width="14" height="6" rx="2"/><rect x="676" y="326" width="14" height="6" rx="2"/><rect x="696" y="326" width="14" height="6" rx="2"/><rect x="676" y="338" width="14" height="6" rx="2"/><rect x="696" y="338" width="14" height="6" rx="2"/></g>
+          <rect x="676" y="354" width="34" height="16" rx="3" fill="#33465e"/>
+          <text x="693" y="278" text-anchor="middle" font-size="11.5" font-weight="800" fill="#33465e">PANEL</text>
+        </g>
+        <!-- SURGE -->
+        <g class="piece" data-piece="surge" id="svg-surge">
+          <rect class="halo" x="722" y="292" width="40" height="58" rx="9" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <rect class="body" x="729" y="299" width="26" height="44" rx="5" fill="#fdf0d9" stroke="#e8930c" stroke-width="2.5"/>
+          <path d="M743 306 l-6 12 h5 l-3 10 11 -14 h-6 z" fill="#e8930c"/>
+          <text x="742" y="364" text-anchor="middle" font-size="10" font-weight="800" fill="#33465e">SURGE</text>
+        </g>
+        <!-- PERMIT placard -->
+        <g class="piece" data-piece="permit" id="svg-permit">
+          <rect class="halo" x="722" y="376" width="46" height="52" rx="8" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <rect class="body" x="728" y="382" width="34" height="40" rx="4" fill="#ffffff" stroke="#0a9668" stroke-width="2.5"/>
+          <path d="M735 398 l6 6 l12 -13" fill="none" stroke="#0a9668" stroke-width="3.5" stroke-linecap="round"/>
+          <text x="745" y="416" text-anchor="middle" font-size="8.5" font-weight="800" fill="#0a9668">PERMIT</text>
+        </g>
+        <!-- LOAD SHED -->
+        <g class="piece" data-piece="loadshed" id="svg-loadshed">
+          <rect class="halo" x="636" y="420" width="98" height="34" rx="9" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <g class="body">
+            <rect x="643" y="428" width="19" height="18" rx="4" fill="#dfeaff" stroke="#1f5fd6" stroke-width="2"/>
+            <rect x="666" y="428" width="19" height="18" rx="4" fill="#dfeaff" stroke="#1f5fd6" stroke-width="2"/>
+            <rect x="689" y="428" width="19" height="18" rx="4" fill="#dfeaff" stroke="#1f5fd6" stroke-width="2"/>
+            <rect x="712" y="428" width="19" height="18" rx="4" fill="#ffe9c9" stroke="#e8930c" stroke-width="2"/>
+          </g>
+          <text x="685" y="416" text-anchor="middle" font-size="10.5" font-weight="800" fill="#33465e">LOAD SHED</text>
+        </g>
+
+        <!-- INVERTER -->
+        <g class="piece" data-piece="inverter" id="svg-inverter">
+          <rect class="halo" x="788" y="232" width="106" height="66" rx="12" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <rect class="body" x="796" y="240" width="90" height="50" rx="8" fill="#e9e2fd" stroke="#6d4bd8" stroke-width="2.5"/>
+          <path d="M814 276 v-18 M806 268 q8 -8 16 0 q8 8 16 0" fill="none" stroke="#6d4bd8" stroke-width="3" stroke-linecap="round"/>
+          <rect x="850" y="252" width="24" height="14" rx="3" fill="#6d4bd8"/>
+          <text x="841" y="312" text-anchor="middle" font-size="11.5" font-weight="800" fill="#33465e">INVERTER</text>
+        </g>
+        <!-- BATTERY bank -->
+        <g class="piece" data-piece="battery" id="svg-battery">
+          <rect class="halo" x="784" y="330" width="122" height="130" rx="14" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <g id="battMods"></g>
+          <text x="845" y="486" text-anchor="middle" font-size="12" font-weight="800" fill="#47603a">BATTERY BANK</text>
+        </g>
+
+        <!-- AC condensers (Part 1 — appear only when the AC questions are answered) -->
+        <g class="piece" data-piece="ac" id="svg-ac">
+          <rect class="halo" x="482" y="392" width="112" height="82" rx="12" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <rect x="486" y="452" width="104" height="12" rx="4" fill="#aeb9c6" stroke="#7c8a9c" stroke-width="2"/>
+          <g id="acUnit1">
+            <rect class="body" x="492" y="402" width="44" height="50" rx="7" fill="#dfe6ee" stroke="#5b6b82" stroke-width="2.5"/>
+            <ellipse cx="514" cy="410" rx="15" ry="5" fill="#b9c7d6" stroke="#5b6b82" stroke-width="1.5"/>
+            <path d="M514 410 l10 -3 M514 410 l-4 9 M514 410 l-9 -5" stroke="#5b6b82" stroke-width="2"/>
+            <path d="M498 424 h32 M498 432 h32 M498 440 h32" stroke="#9fb0c3" stroke-width="2.5"/>
+          </g>
+          <g id="acUnit2" style="display:none">
+            <rect class="body" x="542" y="402" width="44" height="50" rx="7" fill="#dfe6ee" stroke="#5b6b82" stroke-width="2.5"/>
+            <ellipse cx="564" cy="410" rx="15" ry="5" fill="#b9c7d6" stroke="#5b6b82" stroke-width="1.5"/>
+            <path d="M564 410 l10 -3 M564 410 l-4 9 M564 410 l-9 -5" stroke="#5b6b82" stroke-width="2"/>
+            <path d="M548 424 h32 M548 432 h32 M548 440 h32" stroke="#9fb0c3" stroke-width="2.5"/>
+          </g>
+          <text id="acLabel" x="538" y="492" text-anchor="middle" font-size="12" font-weight="800" fill="#47603a">AC</text>
+        </g>
+
+        <!-- INFO-NEEDED tags (POTP gaps / rehash confirm-on-site) -->
+        <g class="needtag" id="tag-lra">
+          <rect x="452" y="352" width="150" height="24" rx="12" fill="#fff" stroke="#d64545" stroke-width="2" stroke-dasharray="5 4"/>
+          <text x="477" y="368" text-anchor="middle" font-size="11" font-weight="800" fill="#d64545">⚠ LRA NEEDED</text>
+        </g>
+        <g class="needtag" id="tag-nec">
+          <rect x="276" y="300" width="196" height="24" rx="12" fill="#fff" stroke="#d64545" stroke-width="2" stroke-dasharray="5 4"/>
+          <text x="374" y="316" text-anchor="middle" font-size="11" font-weight="800" fill="#d64545">⚠ LOAD CALC NEEDED</text>
+        </g>
+        <g class="needtag" id="tag-gas">
+          <rect x="72" y="338" width="204" height="24" rx="12" fill="#fff" stroke="#d64545" stroke-width="2" stroke-dasharray="5 4"/>
+          <text x="174" y="354" text-anchor="middle" font-size="11" font-weight="800" fill="#d64545">⚠ GAS CAPACITY NEEDED</text>
+        </g>
+        <g class="needtag" id="tag-panel">
+          <rect x="600" y="240" width="216" height="24" rx="12" fill="#fff" stroke="#d64545" stroke-width="2" stroke-dasharray="5 4"/>
+          <text x="708" y="256" text-anchor="middle" font-size="11" font-weight="800" fill="#d64545">⚠ PANEL DETAILS NEEDED</text>
+        </g>
+        <g class="needtag" id="tag-site">
+          <rect x="700" y="492" width="212" height="24" rx="12" fill="#fff" stroke="#d64545" stroke-width="2" stroke-dasharray="5 4"/>
+          <text x="806" y="508" text-anchor="middle" font-size="11" font-weight="800" fill="#d64545">⚠ SITE CHECKS NEEDED</text>
+        </g>
+
+        <rect x="0" y="468" width="960" height="3" fill="#000" opacity=".06"/>
+      </svg>
+    </div>
+
+    <div class="outage-banner" id="outageBanner">Utility power is down.</div>
+    <div class="legend">
+      <span><span class="swatch" style="background:#e8930c"></span><b>Power flow</b></span>
+      <span><span class="swatch" style="background:#6d4bd8"></span><b>Battery flow</b></span>
+      <span><b>A piece appears only after its question is answered</b></span>
+      <span><span style="color:var(--red);font-weight:900">⚠ dashed tag</span> = <b>information still needed</b></span>
+    </div>
+  </section>
+
+  <!-- ============ FLOW + SUMMARY ============ -->
+  <div class="grid">
+    <section class="card" id="flowCard" aria-live="polite"></section>
+
+    <div class="sticky">
+      <section class="card" id="gapCard" style="display:none"></section>
+
+      <section class="card" id="summaryCard">
+        <h2>What's in this build</h2>
+        <p class="sub">This list builds itself as the questions get answered — tap any answered line to go back and change it.</p>
+        <div class="count-row">
+          <div class="count-box"><div class="n" id="countPieces">0</div><div class="l">Pieces in</div></div>
+          <div class="count-box"><div class="n mono" id="countKw">—</div><div class="l">Generator</div></div>
+          <div class="count-box"><div class="n mono" id="countKwh">—</div><div class="l">Battery</div></div>
+        </div>
+        <ul class="inc" id="incList"></ul>
+        <div class="compare" id="compareBox"></div>
+      </section>
+
+      <section class="card" style="margin-top:16px">
+        <h2>What stays on in an outage</h2>
+        <p class="sub">Based on what's actually in the build right now — nothing here until the build earns it.</p>
+        <ul class="loads" id="loadList"></ul>
+        <div id="loadTotals"></div>
+      </section>
+    </div>
+  </div>
+
+  <p class="foot">A scope picture for the conversation — it shows what's in the build and what each piece does. The questions mirror the ServiceTitan job intake, so the finished build drops straight into the quote. Final sizing is confirmed on site: load calculation, gas pressure, and panel condition decide the finished spec.</p>
+</div>
+
+<section id="printSheet" aria-label="Printable build summary">
+  <div class="sheet-tools">
+    <button class="btn" id="sheetBack">← Back to the build</button>
+    <span class="spacer"></span>
+    <a class="btn primary" id="sheetEmail" href="#">Email this summary</a>
+  </div>
+  <div class="sheet-linkrow">
+    <label for="sheetLink">Your Build-Out customer link</label>
+    <input id="sheetLink" type="url" inputmode="url" placeholder="Paste the link you send customers — it lands on the print-out and in the email">
+  </div>
+  <div class="sheet-doc" id="sheetDoc"></div>
+  <p class="sheet-hint">This sheet is the only thing that prints from your browser — print it or save it as a PDF from there, or send it with the email button above.</p>
+</section>
+
+<script>
+/* ================= piece copy ================= */
+var WHY = {
+  ac:"The AC is the biggest single load in the home — its tonnage and starting amps drive the generator size. Get this wrong and the generator either can't start the AC or is bigger (and pricier) than the home needs.",
+  load:"A generator isn't sized by the house — it's sized by the load. Every appliance here is real watts the unit has to carry, and the AC start is the peak it has to survive. Add them honestly and the right size falls out of the math; skip them and any size is a guess.",
+  generator:"This is the piece that does the heavy lifting — <b>air conditioning, well pumps, ovens, dryers</b>. Size is the whole conversation: too small and the big loads get left behind; sized right, an outage feels like nothing happened.",
+  ats:"Without an automatic transfer switch there is <b>no automatic system</b> — someone has to be there to switch it over by hand, in the dark, in the weather. This is the piece that makes the generator a system instead of a machine in the yard.",
+  battery:"The battery is what makes the system <b>quiet at 2 AM</b>. Overnight, the generator can rest while the battery carries the essentials. It also covers the seconds before the generator starts, so clocks, Wi-Fi, and medical equipment <b>never blink</b>.",
+  inverter:"A battery can't plug straight into a house — the inverter is the translator and the traffic cop. A <b>hybrid</b> inverter also leaves the door open for <b>solar panels later</b> without replacing this piece.",
+  pad:"Generators vibrate and settle. On dirt or pavers they sink, tilt, and stress every connection. The pad is cheap insurance that the install still looks — and runs — <b>level in year ten</b>, not just week one.",
+  fuel:"An undersized gas line is the #1 hidden cut in cheap quotes: the generator starts fine, then <b>starves and stumbles under full load</b>. Tank size is runtime — a 500-gallon propane tank runs a typical home's generator for <b>roughly a week or more</b> of outage.",
+  panel:"Older and full panels are the most common surprise mid-install. Doing the panel work <b>in the build, up front</b> means no change orders, no delays, and no breakers doubled up to make room.",
+  loadshed:"Starting motors is the hardest moment for any generator. Load-shed modules manage those moments automatically, so a <b>right-sized generator covers loads that would otherwise force the next size up</b>.",
+  surge:"The outage rarely kills the TV — <b>the power coming back does</b>. One device at the panel protects everything downstream: boards in the AC, appliances, computers, and the generator's own electronics.",
+  monitoring:"A standby system you can't see is a system you're guessing about. Monitoring means a weak battery, a missed exercise, or a fault code gets caught <b>on a Tuesday</b> — not discovered during the storm.",
+  cold:"Cold is when batteries are weakest and oil is thickest — and winter storms are outage season. The kit is a small piece that protects the <b>one start that matters most</b>.",
+  permit:"The permit and inspection are part of the job, on paper, before anyone digs. It's the piece that makes the install legal, insurable, and clean when the home sells."
+};
+
+/* ================= the load — appliances, watts, sizing math =================
+   Running/starting watts are the standard published sizing figures (nameplate
+   class values used by generator sizing guides). AC running ≈ 1,100 W/ton;
+   AC starting surge comes from the nameplate LRA when it's known, otherwise
+   it's estimated at ~23 A per ton × 240 V. Peak = AC start + 65% of the other
+   running load (not everything runs at once — the same idea the NEC demand
+   calculation uses). Load-shed modules pause the biggest appliance during
+   starts, so it comes out of the peak. */
+var GEN_SIZES = [10,14,18,20,22,24,26,30,38,48];
+var APPLIANCES = [
+ {id:"fridge",      name:"Refrigerator",                  run:700,  start:2200, group:"kitchen"},
+ {id:"fridge2",     name:"Second fridge / chest freezer", run:500,  start:1500, group:"kitchen"},
+ {id:"microwave",   name:"Microwave",                     run:1200, start:1200, group:"kitchen"},
+ {id:"dishwasher",  name:"Dishwasher",                    run:1800, start:1800, group:"kitchen"},
+ {id:"range",       name:"Electric range / oven",         run:8000, start:8000, group:"kitchen"},
+ {id:"washer",      name:"Washing machine",               run:1200, start:2300, group:"kitchen"},
+ {id:"dryer",       name:"Electric dryer",                run:5400, start:5400, group:"kitchen"},
+ {id:"waterheater", name:"Electric water heater",         run:4500, start:4500, group:"home"},
+ {id:"wellpump",    name:"Well pump (1 hp)",              run:2000, start:4000, group:"home"},
+ {id:"sump",        name:"Sump pump (1/2 hp)",            run:1050, start:2150, group:"home"},
+ {id:"pool",        name:"Pool pump",                     run:2500, start:5000, group:"home"},
+ {id:"hottub",      name:"Hot tub / spa heater",          run:5500, start:5500, group:"home"},
+ {id:"ev",          name:"EV charger (Level 2)",          run:7200, start:7200, group:"home"}
+];
+function fmtW(w){ return w>=1000 ? (Math.round(w/100)/10)+" kW" : w+" W"; }
+function applianceById(id){ for(var i=0;i<APPLIANCES.length;i++) if(APPLIANCES[i].id===id) return APPLIANCES[i]; return null; }
+function selAppliances(){
+  var out = [];
+  ["loadsKitchen","loadsHome"].forEach(function(sid){ (A[sid]||[]).forEach(function(aid){ var a = applianceById(aid); if(a) out.push(a); }); });
+  return out;
+}
+function acStartVA(tons){
+  var amps = {"Under 80 A":70, "80–110 A":95, "110–140 A":125, "Over 140 A":155};
+  if(hard.lra && amps[hard.lra]) return amps[hard.lra]*240;
+  return Math.round(tons*23)*240;
+}
+function loadMath(){
+  var items = [{id:"ess", name:"Everyday essentials — lights, outlets, Wi-Fi", run:1200, start:1200}];
+  var sel = selAppliances();
+  sel.forEach(function(a){ if(a.id==="fridge"||a.id==="fridge2") items.push(a); });
+  var mainT = parseFloat(A.acTon)||0; if(!mainT) mainT = 3;
+  var secondT = parseFloat(A.acTon2)||0; if(!secondT) secondT = mainT;
+  var backedT = 0, largestT = 0;
+  if(answered("acCount") && A.acBackup!=="none"){
+    backedT = mainT; largestT = mainT;
+    if(A.acBackup==="all"){
+      if(A.acCount==="2"){ backedT += secondT; largestT = Math.max(largestT, secondT); }
+      if(A.acCount==="3"){ backedT += secondT*2; largestT = Math.max(largestT, secondT); }
+    }
+  }
+  var acStart = backedT>0 ? acStartVA(largestT) : 0;
+  if(backedT>0) items.push({id:"ac", name:"Air conditioning — "+backedT+" ton"+(A.acBackup==="all"&&A.acCount!=="1" ? " (all systems)" : " (main system)"), run:Math.round(backedT*1100), start:acStart});
+  sel.forEach(function(a){ if(a.id!=="fridge"&&a.id!=="fridge2") items.push(a); });
+  var totalRun = 0; items.forEach(function(it){ totalRun += it.run; });
+  var peak;
+  if(backedT>0){
+    var pool = totalRun - Math.round(largestT*1100);
+    var shedCut = 0;
+    if(A.loadshed && A.loadshed!=="none"){ var big = 0; sel.forEach(function(a){ if(a.run>big) big = a.run; }); shedCut = big; }
+    peak = Math.round(acStart + Math.max(0, pool - shedCut)*0.65);
+  } else {
+    var mx = 0; items.forEach(function(it){ mx = Math.max(mx, it.start - it.run); });
+    peak = totalRun + mx;
+  }
+  var need = Math.max(peak, Math.round(totalRun*0.85));
+  var rec = 60;
+  for(var i=0;i<GEN_SIZES.length;i++){ if(GEN_SIZES[i]*1000>=need){ rec = GEN_SIZES[i]; break; } }
+  return {items:items, totalRun:totalRun, peak:peak, rec:rec, backedTons:backedT, estimated:(!A.acTon || A.acTon==="dk")};
+}
+function loadSpec(id){
+  var sel = A[id]||[];
+  if(!sel.length) return "Essentials only";
+  return sel.map(function(aid){ var a = applianceById(aid); return a ? a.name : aid; }).join(" · ");
+}
+function loadPanelHTML(){
+  if(!answered("acCount")) return '<div class="loadpanel"><div class="lp-rec" style="margin:0;padding:0;border:none">The AC answers in Part 1 come first — once they\'re in, this panel does the sizing math live.</div></div>';
+  var lm = loadMath();
+  var h = '<div class="loadpanel">'+
+    '<div class="lp-row"><span>Running load</span><b>'+fmtW(lm.totalRun)+'</b></div>'+
+    '<div class="lp-row"><span>Peak — the AC starting</span><b>'+fmtW(lm.peak)+'</b></div>'+
+    '<div class="lp-rec">Recommended generator: <b>'+lm.rec+' kW</b>. The peak is what sets the size — starting the AC is the hardest second a generator ever faces. A smaller unit runs fine on a mild day and stalls the first time the AC kicks on with the house loaded.'+(lm.estimated ? ' (AC start estimated from tonnage — the nameplate LRA in Part 4 replaces the estimate with the real number.)' : '')+'</div>';
+  if(A.genKw){
+    var g = parseInt(A.genKw);
+    if(g<lm.rec) h += '<div class="lp-rec lp-warn">The '+g+' kW picked is under this load — the biggest loads would be shed or left off. That\'s a smaller build than this house asked for.</div>';
+    else if(g>lm.rec) h += '<div class="lp-rec">The '+g+' kW picked is a size over the math — headroom for future loads.</div>';
+    else h += '<div class="lp-rec">The size picked matches the load math.</div>';
+  }
+  return h+'</div>';
+}
+function brandBuildLine(br){
+  var parts = [];
+  if(answered("genKw")) parts.push(A.genKw+" kW generator");
+  if(answered("fuel")) parts.push(specFor("fuel"));
+  if(answered("ats")) parts.push((A.ats||"")+" transfer switch");
+  if(A.battType==="bank") parts.push((A.batt*5)+" kWh battery bank");
+  if(A.battType==="boost" && br==="Kohler") parts.push("PowerBoost");
+  if(answered("loadshed") && A.loadshed!=="none") parts.push("load-shed ("+A.loadshed+")");
+  if(A.surge==="yes") parts.push("whole-home surge");
+  if(A.monitoring==="yes") parts.push("monitoring");
+  if(A.cold==="yes") parts.push("cold weather kit");
+  if(A.permit==="yes") parts.push("permit pulled");
+  return parts.length ? parts.join(" · ") : "Scope as listed above";
+}
+function outageRows(){
+  var b = pieceOn("battery");
+  if(!answered("acCount")) return [["Nothing is backed up yet — the build is empty", false, ""]];
+  var lm = loadMath();
+  var rows = [];
+  var cap = pieceOn("generator") ? parseInt(A.genKw)*900 : 0;
+  var cum = 0;
+  lm.items.forEach(function(it){
+    cum += it.run;
+    if(pieceOn("generator")){
+      var cov = cum <= cap;
+      rows.push([it.name+" · "+fmtW(it.run), cov, cov ? "Generator" : "Left off at "+A.genKw+" kW"]);
+    } else if(b && (it.id==="ess" || it.id==="fridge")){
+      rows.push([it.name+" · "+fmtW(it.run), true, "Battery"]);
+    } else {
+      rows.push([it.name+" · "+fmtW(it.run), false, b ? "Needs the generator" : "Pick a size"]);
+    }
+  });
+  if(answered("battery")){
+    rows.push(["Medical equipment — no interruption", b, b ? "Battery (instant)" : "Needs battery"]);
+    rows.push(["Silent overnight power — no engine running", b, b ? "Battery" : "Generator runs all night"]);
+  }
+  if(A.battType==="boost"){
+    var koh = !!(A.brands && A.brands.indexOf("Kohler")>=0);
+    rows.push(["AC starting surge — battery-assisted", koh, koh ? "PowerBoost" : "PowerBoost is Kohler only"]);
+  }
+  return rows;
+}
+
+/* ================= steps =================
+   Every step mirrors a ServiceTitan intake field. type:
+   chips  = single answer, auto-advances
+   fuel   = fuel source + (if LP) tank size + placement
+   service= service amps + panel scope
+   battery= battery type + module lab                    */
+var TONNAGES = ["2 ton","2.5 ton","3 ton","3.5 ton","4 ton","5 ton"];
+function tonOpts(){ return TONNAGES.map(function(t){ return {v:t,l:t}; }).concat([{v:"dk",l:"Don't know",dk:true}]); }
+
+var STEPS = [
+ /* ---- PART 1 : THE AC ---- */
+ {id:"acCount", part:1, piece:"ac", st:"ServiceTitan intake · HVAC systems on site",
+  q:"How many air-conditioning systems cool the home?",
+  help:"Each system is its own starting load in an outage. Two systems is a different build than one — this is where sizing starts.",
+  type:"chips", opts:[{v:"1",l:"1 system"},{v:"2",l:"2 systems"},{v:"3",l:"3 or more"}]},
+ {id:"acTon", part:1, piece:"ac", st:"ServiceTitan intake · AC tonnage — main system",
+  q:"What's the tonnage of the main AC system?",
+  help:"It's on the nameplate on the outdoor unit — and it's the number the generator size gets built around. A 5-ton system can pull double the starting power of a 2-ton.",
+  type:"chips", opts:tonOpts()},
+ {id:"acTon2", part:1, piece:"ac", st:"ServiceTitan intake · AC tonnage — second system", when:function(){ return A.acCount==="2"||A.acCount==="3"; },
+  q:"And the second system's tonnage?",
+  help:"Both systems count toward the load — unless the plan is to shed one of them during an outage.",
+  type:"chips", opts:tonOpts()},
+ {id:"acBackup", part:1, piece:"ac", st:"ServiceTitan intake · Cooling coverage in outage",
+  q:"In an outage, what should the AC do?",
+  help:"Running every system takes the biggest generator. Backing up the main system only — and shedding the rest — is how a right-sized unit covers a two-system home.",
+  type:"chips", opts:[{v:"all",l:"Run every system"},{v:"main",l:"Main system only"},{v:"none",l:"No AC backup",s:"Essentials only"}]},
+
+ /* ---- PART 2 : THE LOAD ---- */
+ {id:"loadsKitchen", part:2, piece:"load", st:"Load build · Kitchen & laundry",
+  q:"What has to stay on in the kitchen and laundry?",
+  help:"Tap everything that needs backup power. Every pick adds its real running watts to the load — and the load is what the generator size comes from. These are the standard nameplate sizing watts, the same figures a load calculation starts with.",
+  type:"loads", group:"kitchen"},
+ {id:"loadsHome", part:2, piece:"load", st:"Load build · Water, pumps & extras",
+  q:"And the home systems — water, pumps, extras?",
+  help:"Well pumps and electric water heaters are the quiet size-killers: 2,000–4,500 watts each before the AC even starts. If it has to run during an outage, it goes on the load — that's how the recommendation stays honest.",
+  type:"loads", group:"home"},
+
+ /* ---- PART 3 : THE BUILD ---- */
+ {id:"genBrand", part:3, piece:"generator", st:"ServiceTitan intake · Generator brand",
+  q:"Which brand — or brands — are we building around?",
+  help:"Pick one, or pick more than one and the build gets quoted each way — same load, same scope, brand is the only difference. Brand decides the enclosure, the warranty terms, and which extras exist — PowerBoost, for example, is a Kohler feature.",
+  type:"brands"},
+ {id:"genKw", part:3, piece:"generator", st:"ServiceTitan intake · Generator size (kW)",
+  q:"What size generator?",
+  help:"Size isn't a preference — it comes out of the load built in Parts 1 and 2. The screen does that math below and marks its recommendation. Pick under it and loads get left behind; pick over it and you're buying headroom.",
+  type:"genkw"},
+ {id:"pad", part:3, piece:"pad", st:"ServiceTitan intake · Pad / placement prep",
+  q:"What does the generator sit on?",
+  help:"A level, code-height concrete foundation keeps the unit stable, dry, and off the ground for its whole service life.",
+  type:"chips", opts:[{v:"concrete",l:"New concrete pad"},{v:"existing",l:"Pad already there",s:"Existing pad or gravel base"}]},
+ {id:"fuel", part:3, piece:"fuel", st:"ServiceTitan intake · Fuel source / tank",
+  q:"What fuel runs the generator?",
+  help:"This piece decides how many days the system can run, not just whether it starts. Propane is stored on site; natural gas is fed by the utility.",
+  type:"fuel"},
+ {id:"ats", part:3, piece:"ats", st:"ServiceTitan intake · Transfer switch",
+  q:"How should the home switch over?",
+  help:"The automatic transfer switch moves the home from utility to generator power — no one has to be home, awake, or flip anything.",
+  type:"chips", opts:[{v:"200A whole-home",l:"200A whole-home",s:"Everything behaves normally"},{v:"400A whole-home",l:"400A whole-home",s:"Large service / dual panels"},{v:"Essential circuits",l:"Essential circuits",s:"A chosen subpanel of critical circuits"}]},
+ {id:"service", part:3, piece:"panel", st:"ServiceTitan intake · Service size / panel scope",
+  q:"What are we working with at the panel?",
+  help:"Service size and panel room decide whether the switch drops in clean — or whether panel work belongs in the build, up front, instead of as a mid-install surprise.",
+  type:"service"},
+ {id:"battery", part:3, piece:"battery", st:"ServiceTitan intake · Battery / PowerBoost",
+  q:"Add stored power to the build?",
+  help:"Stored power runs the home silently — no engine at all — and covers the seconds before the generator starts, so nothing blinks.",
+  type:"battery"},
+ {id:"loadshed", part:3, piece:"loadshed", st:"ServiceTitan intake · Load management",
+  q:"Load-shed modules?",
+  help:"Smart modules briefly pause a heavy load for the few seconds another one starts — then put it right back. They let a right-sized generator act bigger.",
+  type:"chips", opts:[{v:"4 loads managed",l:"Yes — 4 loads managed"},{v:"2 loads managed",l:"Yes — 2 loads managed"},{v:"6 loads managed",l:"Yes — 6 loads managed"},{v:"none",l:"No load management"}]},
+ {id:"surge", part:3, piece:"surge", st:"ServiceTitan intake · Surge protection",
+  q:"Whole-home surge protection?",
+  help:"One device at the panel absorbs the spike when utility power comes back on — the most dangerous moment for electronics.",
+  type:"chips", opts:[{v:"yes",l:"Include it"},{v:"no",l:"Not in this build"}]},
+ {id:"monitoring", part:3, piece:"monitoring", st:"ServiceTitan intake · Monitoring plan",
+  q:"Monitoring?",
+  help:"Run hours, exercise cycles, faults, and battery state — visible to the homeowner and to the service team, so problems get caught on a Tuesday, not during the storm.",
+  type:"chips", opts:[{v:"yes",l:"Include monitoring"},{v:"no",l:"Not in this build"}]},
+ {id:"cold", part:3, piece:"cold", st:"ServiceTitan intake · Cold weather kit",
+  q:"Cold weather kit?",
+  help:"Battery warmer and oil heater, so the generator starts on the coldest morning of the year — not just the average one.",
+  type:"chips", opts:[{v:"yes",l:"Include it"},{v:"no",l:"Not in this build"}]},
+ {id:"permit", part:3, piece:"permit", st:"ServiceTitan intake · Permitting & inspection",
+  q:"Permitting and inspection?",
+  help:"The permit placard goes on the graphic because it's part of the job — pulled, inspected, and on paper before the system ever runs.",
+  type:"chips", opts:[{v:"yes",l:"We pull the permit"},{v:"no",l:"Not in this build"}]},
+
+ /* ---- PART 4 : THE HARD QUESTIONS ---- */
+ {id:"lra", part:4, piece:"ac", hard:true, tag:"tag-lra", st:"Hard questions · Locked-rotor amps",
+  q:"What's the locked-rotor amp rating on the AC nameplate?",
+  help:"LRA is the surge the AC pulls in the first second of starting — the hardest moment a generator ever faces. It's printed on the outdoor unit's nameplate, and almost nobody knows theirs. Without it, generator size is a guess.",
+  type:"chips", opts:[{v:"Under 80 A",l:"Under 80 A"},{v:"80–110 A",l:"80–110 A"},{v:"110–140 A",l:"110–140 A"},{v:"Over 140 A",l:"Over 140 A"},{v:"dk",l:"Don't know",dk:true}]},
+ {id:"nec", part:4, piece:"generator", hard:true, tag:"tag-nec", st:"Hard questions · NEC demand-load calculation",
+  q:"What's the home's NEC demand load?",
+  help:"The National Electrical Code demand calculation adds up everything the home can draw at once. It's a calculation, not a guess — it's what separates a quote that's accurate from one that grows after commitment.",
+  type:"chips", opts:[{v:"Under 12 kW",l:"Under 12 kW"},{v:"12–18 kW",l:"12–18 kW"},{v:"18–24 kW",l:"18–24 kW"},{v:"Over 24 kW",l:"Over 24 kW"},{v:"dk",l:"Don't know",dk:true}]},
+ {id:"gasbtu", part:4, piece:"fuel", hard:true, tag:"tag-gas", st:"Hard questions · Gas meter BTU capacity + connected load",
+  q:"What's the gas meter's BTU capacity — and the home's total connected gas load?",
+  help:"A 24 kW generator alone wants roughly 290,000 BTU/hr. If the meter and the existing appliances together can't feed that, the generator starves under load. Both numbers live on the meter and the appliance nameplates.",
+  type:"chips", opts:[{v:"Meter covers it",l:"Meter covers it",s:"Capacity above total load"},{v:"Meter upgrade needed",l:"Meter upgrade needed"},{v:"dk",l:"Don't know",dk:true}]},
+ {id:"gasline", part:4, piece:"fuel", hard:true, tag:"tag-gas", st:"Hard questions · Gas line diameter + pressure",
+  q:"What diameter is the gas line, and what's the delivery pressure?",
+  help:"A standard 7-inch water-column system and a 2-psi system are plumbed completely differently. Line diameter plus pressure decides whether the generator gets fed at full load — or stumbles exactly when the AC kicks on.",
+  type:"chips", opts:[{v:"1 in · 7 in WC",l:"1 in · standard pressure"},{v:"3/4 in · 7 in WC",l:"3/4 in · standard pressure"},{v:"2-psi system",l:"2-psi system"},{v:"dk",l:"Don't know",dk:true}]},
+ {id:"spaces", part:4, piece:"panel", hard:true, tag:"tag-panel", st:"Hard questions · Service amps + open breaker spaces",
+  q:"How many open breaker spaces are in the panel?",
+  help:"The transfer switch and the generator feed need real room in that panel. A full panel changes the whole job — subpanel, upgrade, or a different switch plan — and nobody finds that out from a chair.",
+  type:"chips", opts:[{v:"4+ open spaces",l:"4 or more open"},{v:"2 open spaces",l:"2 open"},{v:"Panel is full",l:"Panel is full"},{v:"dk",l:"Don't know",dk:true}]},
+ {id:"meterpanel", part:4, piece:"panel", hard:true, tag:"tag-panel", st:"Hard questions · Meter-to-panel placement",
+  q:"How far is the meter from the panel, and on which walls?",
+  help:"The transfer switch lives between the meter and the panel. That distance is trenching, conduit, and labor — it's measured with a tape on site, and it moves the real cost of the job.",
+  type:"chips", opts:[{v:"Same wall",l:"Same wall",s:"Meter and panel together"},{v:"Under 25 ft",l:"Under 25 ft"},{v:"25–75 ft",l:"25–75 ft"},{v:"Over 75 ft",l:"Over 75 ft"},{v:"dk",l:"Don't know",dk:true}]},
+ {id:"flood", part:4, piece:"site", hard:true, tag:"tag-site", st:"Hard questions · Flood zone / elevation",
+  q:"Is the home in a flood zone — and what's the elevation at the pad?",
+  help:"Flood-zone rules can require the generator raised on a stand above base flood elevation. That's a different install, a different permit, and a different price — decided by the map and a measurement, not a phone call.",
+  type:"chips", opts:[{v:"Not in a flood zone",l:"Not in a flood zone"},{v:"Zone AE",l:"Zone AE"},{v:"Zone VE / coastal",l:"Zone VE / coastal"},{v:"dk",l:"Don't know",dk:true}]},
+ {id:"clearance", part:4, piece:"site", hard:true, tag:"tag-site", st:"Hard questions · Measured code clearances",
+  q:"Have the placement clearances actually been measured?",
+  help:"Code wants the generator clear of windows, doors, vents, and the property line by measured distances — not eyeballed. A spot that looks perfect can fail inspection by six inches.",
+  type:"chips", opts:[{v:"Measured — clear",l:"Measured — clear all around"},{v:"Tight somewhere",l:"Tight somewhere",s:"Under the minimum in a spot"},{v:"Not measured",l:"Not measured yet"},{v:"dk",l:"Don't know",dk:true}]}
+];
+
+/* POTP swaps: same questions, phone framing — the point is what's missing */
+var POTP_EDITS = {
+  acTon:{q:"Do you know the tonnage of the main AC system?", help:"Fair if not — it's printed on the nameplate of the outdoor unit. Watch what happens to the build when it's a guess: the generator size is built on this number."},
+  genKw:{q:"What size generator have you been quoted — or picturing?", help:"Write down what they've heard. Then notice: nothing so far has actually sized it. The load calculation in Part 4 is what sizes a generator — everything before that is a guess with a price tag on it."},
+  fuel:{help:"This piece decides how many days the system can run. But whether the home's gas can even feed a generator is a Part 4 question — and it's the one that sinks phone quotes."},
+  service:{q:"What do you know about your electrical panel?", help:"Whatever they can tell us goes on the picture. Then the picture shows what a real quote still needs from that panel — the part nobody can see over the phone."}
+};
+
+/* ================= state ================= */
+var A = {};        // answers by step id
+var hard = {};     // hard-question answers: value or "dk"
+var mode = "rehash";
+var cur = 0, outage = false, finished = false, cameFromPotp = false;
+var carriedGaps = [];   // gap labels carried from a POTP session into the virtual
+var sheetLink = "";     // rep-pasted customer link, woven into the print-out and the email
+
+function steps(){
+  var list = STEPS.filter(function(s){ return !s.when || s.when(); });
+  if(mode==="potp"){
+    var skip = ["loadsKitchen","loadsHome","genBrand","pad","ats","battery","loadshed","surge","monitoring","cold","permit"];
+    list = list.filter(function(s){ return skip.indexOf(s.id)<0; });
+  }
+  return list;
+}
+function stepById(id){ for(var i=0;i<STEPS.length;i++) if(STEPS[i].id===id) return STEPS[i]; return null; }
+function answered(id){
+  var s = stepById(id);
+  if(s && s.hard) return hard[id] !== undefined;
+  if(id==="genBrand") return !!(A.brands && A.brands.length);
+  if(id==="loadsKitchen" || id==="loadsHome") return Array.isArray(A[id]);
+  if(id==="fuel") return !!A.fuel;
+  if(id==="service") return !!A.serviceAmps && !!A.panelWork;
+  if(id==="battery") return !!A.battType;
+  return A[id] !== undefined && A[id] !== null && A[id] !== "";
+}
+function isKnown(id){ return answered(id) && hard[id] !== "dk" && A[id] !== "dk"; }
+
+/* derived piece visibility — a piece exists ONLY if its question was answered */
+function pieceOn(piece){
+  switch(piece){
+    case "ac": return answered("acCount");
+    case "generator": return answered("genKw");
+    case "pad": return answered("pad");
+    case "fuel": return answered("fuel");
+    case "ats": return answered("ats");
+    case "panel": return answered("service");
+    case "battery": return A.battType==="bank";
+    case "inverter": return A.battType==="bank";
+    case "loadshed": return answered("loadshed") && A.loadshed!=="none";
+    case "surge": return answered("surge") && A.surge==="yes";
+    case "monitoring": return answered("monitoring") && A.monitoring==="yes";
+    case "cold": return answered("cold") && A.cold==="yes";
+    case "permit": return answered("permit") && A.permit==="yes";
+  }
+  return false;
+}
+function specFor(id){
+  switch(id){
+    case "acCount": return A.acCount ? A.acCount+" system"+(A.acCount==="1"?"":"s") : "";
+    case "acTon": return A.acTon==="dk" ? "To confirm" : (A.acTon||"");
+    case "acTon2": return A.acTon2==="dk" ? "To confirm" : (A.acTon2||"");
+    case "acBackup": return A.acBackup==="all"?"All systems":A.acBackup==="main"?"Main only":"No AC";
+    case "loadsKitchen": case "loadsHome": return loadSpec(id);
+    case "genBrand": return (A.brands && A.brands.length) ? A.brands.join(" + ") : "";
+    case "genKw": return A.genKw? A.genKw+" kW":"";
+    case "pad": return A.pad==="concrete"?"Concrete pad":"Existing pad";
+    case "fuel": return A.fuel==="lp" ? (A.tank||"500")+" gal LP · "+(A.tankLoc||"Above ground") : "Natural gas";
+    case "ats": return (A.ats||"").replace(" whole-home","");
+    case "service": return (A.serviceAmps||"")+" · "+(A.panelWork==="upgrade"?"Panel upgrade":A.panelWork==="subpanel"?"Subpanel":A.panelWork==="unknown"?"Scope unknown":"No panel work");
+    case "battery": return A.battType==="bank" ? (A.batt*5)+" kWh · "+A.batt+" mod" : A.battType==="boost" ? "PowerBoost" : "None";
+    case "loadshed": return A.loadshed==="none" ? "None" : A.loadshed;
+    case "surge": return A.surge==="yes"?"Whole-home":"—";
+    case "monitoring": return A.monitoring==="yes"?"Cellular":"—";
+    case "cold": return A.cold==="yes"?"Included":"—";
+    case "permit": return A.permit==="yes"?"Pulled by us":"—";
+  }
+  /* hard questions */
+  if(hard[id]!==undefined) return hard[id]==="dk" ? "To confirm" : hard[id];
+  return "";
+}
+
+/* ================= gaps ================= */
+var HARD_LABELS = {lra:"AC locked-rotor amps (nameplate)", nec:"NEC demand-load calculation", gasbtu:"Gas meter BTU capacity + connected load", gasline:"Gas line diameter + pressure", spaces:"Open breaker spaces in the panel", meterpanel:"Meter-to-panel distance & placement", flood:"Flood zone / elevation at the pad", clearance:"Measured code clearances"};
+function currentGaps(){
+  var g = [];
+  Object.keys(HARD_LABELS).forEach(function(id){
+    if(mode==="potp"){ if(hard[id]===undefined || hard[id]==="dk") g.push(id); }
+    else if(hard[id]==="dk") g.push(id);
+  });
+  if(A.acTon==="dk") g.unshift("acTon");
+  return g;
+}
+function gapLabel(id){ return id==="acTon" ? "AC tonnage (nameplate)" : HARD_LABELS[id]; }
+
+/* ================= battery SVG ================= */
+function drawBattMods(){
+  var g = document.getElementById("battMods"); g.innerHTML = "";
+  var n = pieceOn("battery") ? (A.batt||2) : 0;
+  for(var i=0;i<4;i++){
+    var y = 342 + i*27, on = i < n;
+    var r = document.createElementNS("http://www.w3.org/2000/svg","rect");
+    r.setAttribute("x",796); r.setAttribute("y",y); r.setAttribute("width",98); r.setAttribute("height",21); r.setAttribute("rx",5);
+    r.setAttribute("fill", on ? "#0a9668" : "#eef1f5"); r.setAttribute("stroke", on ? "#0a7a54" : "#b9c4d0"); r.setAttribute("stroke-width","2");
+    if(!on) r.setAttribute("stroke-dasharray","4 4");
+    g.appendChild(r);
+    if(on){
+      var t = document.createElementNS("http://www.w3.org/2000/svg","text");
+      t.setAttribute("x",845); t.setAttribute("y",y+15); t.setAttribute("text-anchor","middle");
+      t.setAttribute("font-size","11"); t.setAttribute("font-weight","800"); t.setAttribute("fill","#fff");
+      t.textContent = "5 kWh"; g.appendChild(t);
+    }
+  }
+}
+
+/* ================= diagram render ================= */
+var SVG_FOR = {generator:"svg-generator",ats:"svg-ats",battery:"svg-battery",inverter:"svg-inverter",pad:"svg-pad",panel:"svg-panel",loadshed:"svg-loadshed",surge:"svg-surge",monitoring:"svg-monitoring",cold:"svg-cold",permit:"svg-permit",ac:"svg-ac"};
+function renderDiagram(){
+  Object.keys(SVG_FOR).forEach(function(p){
+    var el = document.getElementById(SVG_FOR[p]);
+    if(el) el.classList.toggle("shown", pieceOn(p));
+  });
+  /* fuel variants */
+  var lp = A.fuel==="lp", buried = lp && A.tankLoc==="Buried";
+  var tA = document.getElementById("svg-fuel-tank"), tB = document.getElementById("svg-fuel-buried"), tN = document.getElementById("svg-fuel-ng");
+  tA.style.display = (lp && !buried) ? "" : "none";
+  tB.style.display = buried ? "" : "none";
+  tN.style.display = A.fuel==="ng" ? "" : "none";
+  [tA,tB,tN].forEach(function(el){ el.classList.toggle("shown", pieceOn("fuel")); });
+  if(lp){
+    document.getElementById("tankLabel").textContent = (A.tank||"500")+" gal LP";
+    document.getElementById("tankLabelB").textContent = (A.tank||"500")+" gal LP";
+  }
+  document.getElementById("gasLine").style.opacity = pieceOn("fuel") && pieceOn("generator") ? 1 : 0;
+  /* generator labels */
+  if(pieceOn("generator")){
+    var gbEl = document.getElementById("genBrand");
+    if(A.brands && A.brands.length){
+      gbEl.textContent = A.brands.join(" · ").toUpperCase();
+      gbEl.setAttribute("font-size", gbEl.textContent.length>20 ? "10" : gbEl.textContent.length>14 ? "11" : "12.5");
+    } else gbEl.textContent = "GENERATOR";
+    document.getElementById("genLabel").textContent = A.genKw+" kW "+(parseInt(A.genKw)>=26?"LIQUID-COOLED":"AIR-COOLED");
+  }
+  document.getElementById("boostBadge").style.display = (A.battType==="boost" && pieceOn("generator") && A.brands && A.brands.indexOf("Kohler")>=0) ? "" : "none";
+  /* AC units */
+  document.getElementById("acUnit2").style.display = (A.acCount==="2"||A.acCount==="3") ? "" : "none";
+  if(pieceOn("ac")){
+    var lbl = "AC · "+(A.acCount==="1"?"1 SYSTEM":A.acCount+" SYSTEMS");
+    if(A.acTon && A.acTon!=="dk") lbl += " · "+A.acTon.toUpperCase();
+    if(A.acTon==="dk") lbl += " · TONNAGE ?";
+    document.getElementById("acLabel").textContent = lbl;
+  }
+  /* POTP: pieces shown on partial info stay visually partial */
+  document.getElementById("svg-panel").classList.toggle("partial", mode==="potp" && pieceOn("panel"));
+  document.getElementById("svg-generator").classList.toggle("partial", mode==="potp" && pieceOn("generator") && hard.nec!=="dk" && hard.nec===undefined);
+  /* flows */
+  document.getElementById("flowGen").classList.toggle("off", !(pieceOn("generator") && pieceOn("ats")));
+  document.getElementById("flowBatt").classList.toggle("off", !(pieceOn("battery") && pieceOn("inverter")));
+  document.getElementById("atsLight").setAttribute("fill", outage ? "#e8930c" : "#35d99a");
+  /* info-needed tags */
+  var gaps = currentGaps();
+  var tagFor = {lra:"tag-lra", nec:"tag-nec", gasbtu:"tag-gas", gasline:"tag-gas", spaces:"tag-panel", meterpanel:"tag-panel", flood:"tag-site", clearance:"tag-site", acTon:"tag-lra"};
+  var seen = {};
+  Object.keys(tagFor).forEach(function(id){ document.getElementById(tagFor[id]).classList.remove("shown"); });
+  gaps.forEach(function(id){
+    var t = tagFor[id]; if(!t || seen[t]) return; seen[t] = true;
+    var piece = id==="acTon" ? "ac" : stepById(id).piece;
+    var pieceVisible = piece==="site" ? (answered("service") || Object.keys(hard).length>0) : pieceOn(piece);
+    var inFlow = mode==="potp" ? true : hard[id]==="dk";
+    if(pieceVisible && inFlow) document.getElementById(t).classList.add("shown");
+  });
+  drawBattMods();
+  /* status line */
+  var stage = document.getElementById("stage");
+  var anyPiece = Object.keys(SVG_FOR).some(function(p){ return pieceOn(p); }) || pieceOn("fuel");
+  stage.classList.toggle("empty", !anyPiece && !outage);
+  var t = document.getElementById("statusText");
+  if(outage) t.textContent = "OUTAGE — utility power is down";
+  else if(!anyPiece) t.textContent = "Nothing built yet — the picture fills in as we answer";
+  else t.textContent = "Utility power is ON — system standing by";
+  updateOutageText();
+}
+
+/* ================= summary ================= */
+var SUMMARY_IDS = ["acCount","acTon","acTon2","acBackup","loadsKitchen","loadsHome","genBrand","genKw","pad","fuel","ats","service","battery","loadshed","surge","monitoring","cold","permit"];
+var SUMMARY_NAMES = {acCount:"AC systems",acTon:"Main AC tonnage",acTon2:"Second AC tonnage",acBackup:"AC coverage",loadsKitchen:"Kitchen & laundry load",loadsHome:"Home systems load",genBrand:"Generator brand",genKw:"Generator",pad:"Pad",fuel:"Fuel",ats:"Transfer switch",service:"Panel",battery:"Battery",loadshed:"Load-shed modules",surge:"Surge protection",monitoring:"Monitoring",cold:"Cold weather kit",permit:"Permit & inspection"};
+var PIECE_OF_STEP = {acCount:"ac",acTon:"ac",acTon2:"ac",acBackup:"ac",loadsKitchen:"load",loadsHome:"load",genBrand:"generator",genKw:"generator",pad:"pad",fuel:"fuel",ats:"ats",service:"panel",battery:"battery",loadshed:"loadshed",surge:"surge",monitoring:"monitoring",cold:"cold",permit:"permit"};
+
+function renderSummary(){
+  var list = steps();
+  var inCount = SUMMARY_IDS.filter(function(id){
+    if(id==="loadsKitchen" || id==="loadsHome") return false;
+    if(id==="acTon2" && !(A.acCount==="2"||A.acCount==="3")) return false;
+    if(!answered(id)) return false;
+    var p = PIECE_OF_STEP[id];
+    if(id==="battery") return A.battType!=="none";
+    if(id==="loadshed") return A.loadshed!=="none";
+    if(id==="surge") return A.surge==="yes";
+    if(id==="monitoring") return A.monitoring==="yes";
+    if(id==="cold") return A.cold==="yes";
+    if(id==="permit") return A.permit==="yes";
+    return pieceOn(p) || id.indexOf("ac")===0;
+  }).length;
+  var totalQ = list.length;
+  document.getElementById("countPieces").textContent = inCount;
+  document.getElementById("countKw").textContent = pieceOn("generator") ? A.genKw+" kW" : "—";
+  document.getElementById("countKwh").textContent = pieceOn("battery") ? (A.batt*5)+" kWh" : (A.battType==="boost" ? "Boost" : "—");
+
+  var html = "";
+  SUMMARY_IDS.forEach(function(id){
+    if(id==="acTon2" && !(A.acCount==="2"||A.acCount==="3")) return;
+    var done = answered(id);
+    var inPotpSkipped = mode==="potp" && list.every(function(s){ return s.id!==id; });
+    var spec = done ? specFor(id) : (inPotpSkipped ? "On the virtual" : "Not asked yet");
+    var mark = done ? "✓" : "—";
+    html += '<li class="'+(done?"tappable":"missing")+'" data-goto="'+id+'"><span class="ck">'+mark+'</span><span>'+SUMMARY_NAMES[id]+'</span><span class="spec">'+spec+'</span></li>';
+  });
+  document.getElementById("incList").innerHTML = html;
+  document.querySelectorAll("#incList li.tappable").forEach(function(li){
+    li.addEventListener("click", function(){ gotoStep(li.dataset.goto); });
+  });
+
+  var gaps = currentGaps();
+  var cb = document.getElementById("compareBox");
+  if(mode==="potp"){
+    cb.innerHTML = "<h3>Why there's no accurate phone price yet</h3><p>"+
+      (gaps.length ? "Even with what's on the picture, <b>"+gaps.length+" piece"+(gaps.length>1?"s":"")+" of information</b> an accurate quote is built on "+(gaps.length>1?"are":"is")+" still missing — each one is tagged on the graphic. A number given without them is a guess, and guesses are how quotes grow after commitment. Ours don't."
+                   : "Everything on the hard list got answered — this is the rare call that can move to the full build-out. Switch to the rehash build-out and finish the questionnaire on this same screen.")+"</p>";
+  } else if(finished){
+    cb.innerHTML = "<h3>The build is fully questioned</h3><p>Every ServiceTitan intake question above has an answer, and the hard questions are answered or flagged <b>to confirm</b>. This spec drops straight into the quote — nothing to re-ask.</p>";
+  } else {
+    cb.innerHTML = "<h3>How this build gets accurate</h3><p>Each answer puts a piece on the picture. The pieces that aren't there yet are the questions that haven't been asked — and a quote built without them is where change orders come from.</p>";
+  }
+
+  /* outage coverage — the actual load built in Part 2 against the size picked */
+  document.getElementById("loadList").innerHTML = outageRows().map(function(L){
+    return '<li><span class="pip '+(L[1] ? (String(L[2]).indexOf("Battery")===0 || L[2]==="PowerBoost" ? "b":"y") : "n")+'"></span><span>'+L[0]+'</span><span class="src">'+L[2]+'</span></li>';
+  }).join("");
+  var lt = document.getElementById("loadTotals");
+  if(lt){
+    if(answered("acCount")){
+      var lm2 = loadMath();
+      lt.innerHTML = '<div class="note" style="margin-top:12px"><b>The load math:</b> '+fmtW(lm2.totalRun)+' running · '+fmtW(lm2.peak)+' peak when the AC starts · <b>recommended '+lm2.rec+' kW</b>'+(pieceOn("generator") ? (parseInt(A.genKw)>=lm2.rec ? ' — the '+A.genKw+' kW in this build covers it.' : ' — the '+A.genKw+' kW picked is under it, so the loads marked above get left off or shed.') : ' — no size picked yet.')+'</div>';
+    } else lt.innerHTML = "";
+  }
+
+  renderGapCard(gaps);
+  renderPrintSheet();
+}
+
+function renderGapCard(gaps){
+  var card = document.getElementById("gapCard");
+  if(mode==="potp"){
+    if(!gaps.length && !answered("acCount")){ card.style.display="none"; return; }
+    card.style.display = "";
+    card.className = "card gapcard";
+    card.innerHTML = "<h2>Still needed for an accurate number</h2><p class='sub'>This is what the picture is missing. Every item here is a reason a phone price would be a guess.</p>"+
+      '<ul class="gaps">'+gaps.map(function(id){ return '<li><span class="warn">⚠</span><span>'+gapLabel(id)+'</span><span class="todo">Needed</span></li>'; }).join("")+"</ul>"+
+      '<button class="btn primary" id="bookVirtual" style="width:100%;margin-top:14px">Book the virtual — keep going on this screen</button>'+
+      '<p class="note" style="margin-top:10px">The virtual appointment picks up <b>right here</b> — same screen, same build. These gaps become the agenda; nothing starts over.</p>';
+    var bv = document.getElementById("bookVirtual");
+    if(bv) bv.addEventListener("click", switchToVirtual);
+  } else if(cameFromPotp || gaps.length){
+    card.style.display = "";
+    card.className = "card agendacard";
+    card.innerHTML = "<h2>Virtual agenda — carried over from the call</h2><p class='sub'>These were the gaps on the phone. Work them here; each one you answer clears off this list and off the graphic.</p>"+
+      (gaps.length ? '<ul class="gaps">'+gaps.map(function(id){ return '<li><span class="warn" style="color:var(--violet)">●</span><span>'+gapLabel(id)+'</span><span class="todo" style="color:var(--violet)">Confirm</span></li>'; }).join("")+"</ul>"
+                   : '<p class="note"><b>Agenda clear.</b> Every gap from the phone call has an answer now.</p>');
+  } else {
+    card.style.display = "none";
+  }
+}
+
+/* ================= question flow ================= */
+function gotoStep(id){
+  var list = steps();
+  for(var i=0;i<list.length;i++) if(list[i].id===id){ cur = i; finished = false; renderFlow(); renderDiagram(); renderSummary(); document.getElementById("flowCard").scrollIntoView({behavior:"smooth", block:"nearest"}); return; }
+}
+function partName(p){ return p===1 ? "Part 1 · The AC" : p===2 ? "Part 2 · The load" : p===3 ? "Part 3 · The build" : "Part 4 · The hard questions"; }
+
+function renderFlow(){
+  var card = document.getElementById("flowCard");
+  var list = steps();
+  if(finished){ renderFinish(card); return; }
+  if(cur >= list.length) cur = list.length-1;
+  var s = list[cur];
+  var q = s.q, help = s.help;
+  if(mode==="potp" && POTP_EDITS[s.id]){ q = POTP_EDITS[s.id].q || q; help = POTP_EDITS[s.id].help || help; }
+  if(s.id==="gasbtu" && A.fuel==="lp"){
+    q = "Can the propane tank and regulator feed the generator at full load?";
+    help = "A 24 kW generator alone wants roughly 290,000 BTU/hr. Regulator size, tank vaporization in cold weather, and line size decide whether it gets fed — or starves exactly when the AC kicks on. Those numbers live on the regulator and the tank, not in anyone's memory.";
+  }
+  var fromCall = cameFromPotp && s.hard && (hard[s.id]==="dk" || carriedGaps.indexOf(s.id)>=0);
+  var html =
+    '<div class="partline"><span class="partchip'+(s.part===4?" p3":"")+'">'+partName(s.part)+'</span>'+
+    '<span class="stepcount">Question '+(cur+1)+' of '+list.length+'</span>'+
+    (fromCall ? '<span class="carryflag">From the call — still open</span>' : '')+'</div>'+
+    '<div class="prog"><i style="width:'+Math.round((cur)/list.length*100)+'%"></i></div>'+
+    '<p class="qtext">'+q+'</p>'+
+    '<p class="stfield">'+s.st+'</p>'+
+    '<p class="qhelp">'+help+'</p>'+
+    '<div id="qBody"></div>'+
+    '<div class="whybox" id="whyBox"></div>'+
+    '<div class="qnav"><button class="btn" id="qBack" '+(cur===0?"disabled":"")+'>← Back</button><span class="spacer"></span>'+
+    '<button class="btn primary" id="qNext">'+(cur===list.length-1 ? "Finish →" : "Next →")+'</button></div>';
+  card.innerHTML = html;
+  buildQuestionBody(s, card.querySelector("#qBody"));
+  var why = card.querySelector("#whyBox");
+  if(answered(s.id) && WHY[s.piece]){ why.innerHTML = "<b>Why it matters:</b> "+WHY[s.piece]; why.classList.add("show"); }
+  card.querySelector("#qBack").addEventListener("click", function(){ if(cur>0){ cur--; renderFlow(); } });
+  card.querySelector("#qNext").addEventListener("click", function(){ advance(); });
+  updateNextState(s);
+}
+function updateNextState(s){
+  var btn = document.getElementById("qNext");
+  if(btn) btn.disabled = s.type==="loads" ? false : !answered(s.id);
+}
+function advance(){
+  var list = steps();
+  var cs = list[cur];
+  if(cs && cs.type==="loads" && !Array.isArray(A[cs.id])) A[cs.id] = [];
+  if(cur >= list.length-1){ finished = true; renderFlow(); renderSummary(); document.getElementById("flowCard").scrollIntoView({behavior:"smooth", block:"nearest"}); }
+  else { cur++; renderFlow(); }
+  renderDiagram();
+}
+function afterAnswer(s){
+  renderDiagram(); renderSummary();
+  var why = document.getElementById("whyBox");
+  if(why && WHY[s.piece]){ why.innerHTML = "<b>Why it matters:</b> "+WHY[s.piece]; why.classList.add("show"); }
+  updateNextState(s);
+}
+
+function chipsHTML(opts, current){
+  return '<div class="chips">'+opts.map(function(o){
+    return '<button data-v="'+o.v+'" class="'+(o.v===current?"active":"")+(o.dk?" dk":"")+'">'+o.l+(o.s?'<small>'+o.s+'</small>':"")+'</button>';
+  }).join("")+'</div>';
+}
+function wireChips(box, s, get, set){
+  box.querySelectorAll("button").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      set(btn.dataset.v);
+      box.querySelectorAll("button").forEach(function(x){ x.classList.toggle("active", x.dataset.v===btn.dataset.v); });
+      afterAnswer(s);
+      if(s.type==="chips" || s.type==="genkw") setTimeout(function(){ var L = steps(); if(!finished && L[cur] && L[cur].id===s.id) advance(); }, 650);
+    });
+  });
+}
+function segHTML(label, values, current){
+  var h = '<div class="opt-label">'+label+'</div><div class="seg">';
+  values.forEach(function(v){ h += '<button data-v="'+v+'" class="'+(v===current?"active":"")+'">'+v+'</button>'; });
+  return h+'</div>';
+}
+function wireSeg(wrap, fn){
+  wrap.querySelectorAll("button").forEach(function(btn){
+    btn.addEventListener("click", function(){ fn(btn.dataset.v); });
+  });
+}
+
+function buildQuestionBody(s, box){
+  if(s.type==="brands"){
+    if(!A.brands) A.brands = [];
+    box.innerHTML = '<div class="chips">'+["Kohler","Generac","Cummins","Kenerator"].map(function(b){
+      return '<button data-v="'+b+'" class="'+(A.brands.indexOf(b)>=0?"active":"")+'">'+b+'</button>';
+    }).join("")+'</div><div class="note" id="brandNote"></div>';
+    function brandNote(){
+      var n = document.getElementById("brandNote"); if(!n) return;
+      if(A.brands.length>1) n.innerHTML = "<b>"+A.brands.length+" brands on this build.</b> The spec and the print-out carry a build for each one — same load, same scope, brand is the only difference.";
+      else if(A.brands.length===1) n.innerHTML = "One brand picked — tap another to quote the build both ways.";
+      else n.innerHTML = "Tap every brand worth quoting. More than one is fine — each gets its own build in the spec and the print-out.";
+    }
+    brandNote();
+    box.querySelectorAll("button").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var b = btn.dataset.v, i = A.brands.indexOf(b);
+        if(i>=0) A.brands.splice(i,1); else A.brands.push(b);
+        btn.classList.toggle("active", A.brands.indexOf(b)>=0);
+        brandNote();
+        afterAnswer(s);
+      });
+    });
+    return;
+  }
+  if(s.type==="loads"){
+    var sel = A[s.id]||[];
+    box.innerHTML = '<div class="chips">'+APPLIANCES.filter(function(a){ return a.group===s.group; }).map(function(a){
+      return '<button data-id="'+a.id+'" class="'+(sel.indexOf(a.id)>=0?"active":"")+'">'+a.name+'<small>'+fmtW(a.run)+' running'+(a.start>a.run ? ' · '+fmtW(a.start)+' to start' : '')+'</small></button>';
+    }).join("")+'</div><div id="loadPanel">'+loadPanelHTML()+'</div>';
+    box.querySelectorAll("button").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        if(!Array.isArray(A[s.id])) A[s.id] = [];
+        var arr = A[s.id], i = arr.indexOf(btn.dataset.id);
+        if(i>=0) arr.splice(i,1); else arr.push(btn.dataset.id);
+        btn.classList.toggle("active", arr.indexOf(btn.dataset.id)>=0);
+        var lp = document.getElementById("loadPanel"); if(lp) lp.innerHTML = loadPanelHTML();
+        afterAnswer(s);
+      });
+    });
+    return;
+  }
+  if(s.type==="genkw"){
+    var rec = (mode==="rehash" && answered("acCount")) ? loadMath().rec : null;
+    var opts = GEN_SIZES.map(function(n){
+      var o = {v:String(n), l:n+" kW"};
+      if(rec && n===rec) o.s = "Recommended for your load";
+      return o;
+    });
+    box.innerHTML = chipsHTML(opts, A.genKw);
+    wireChips(box, s, function(){ return A.genKw; }, function(v){ A.genKw = v; });
+    if(mode==="rehash") box.insertAdjacentHTML("beforeend", loadPanelHTML());
+    return;
+  }
+  if(s.type==="chips"){
+    box.innerHTML = chipsHTML(s.opts, s.hard ? hard[s.id] : A[s.id]);
+    wireChips(box, s,
+      function(){ return s.hard ? hard[s.id] : A[s.id]; },
+      function(v){ if(s.hard) hard[s.id]=v; else A[s.id]=v; });
+    return;
+  }
+  if(s.id==="fuel"){
+    var src = document.createElement("div");
+    src.innerHTML = segHTML("Fuel source", ["Propane (LP)","Natural gas"], A.fuel==="lp"?"Propane (LP)":A.fuel==="ng"?"Natural gas":null);
+    box.appendChild(src);
+    wireSeg(src, function(v){
+      A.fuel = v==="Propane (LP)" ? "lp" : "ng";
+      renderFlow(); renderDiagram(); renderSummary();
+    });
+    if(A.fuel==="lp"){
+      var t1 = document.createElement("div");
+      t1.innerHTML = segHTML("Tank size", ["250 gal","500 gal","1000 gal"], (A.tank||"500")+" gal");
+      box.appendChild(t1);
+      wireSeg(t1, function(v){ A.tank = parseInt(v); afterAnswer(s); renderFlowSoft(s); });
+      var t2 = document.createElement("div");
+      t2.innerHTML = segHTML("Tank placement", ["Above ground","Buried"], A.tankLoc||"Above ground");
+      box.appendChild(t2);
+      wireSeg(t2, function(v){ A.tankLoc = v; afterAnswer(s); renderFlowSoft(s); });
+      var days = (A.tank||"500")==="250" ? "3–5 days" : (A.tank||"500")==="500" ? "about a week+" : "2 weeks+";
+      box.insertAdjacentHTML("beforeend", '<div class="note"><b>Runtime at typical load:</b> a '+(A.tank||"500")+'-gallon tank runs the generator for roughly <b>'+days+'</b> of continuous outage before a refill — and propane never goes bad in storage.</div>');
+    }
+    if(A.fuel==="ng"){
+      box.insertAdjacentHTML("beforeend", '<div class="note"><b>Natural gas</b> means no tank and no refills — but the build still lives or dies on meter capacity and line size. Those are Part 4 questions, and they\'re the ones phone quotes skip.</div>');
+    }
+    if(!A.tank && A.fuel==="lp"){ A.tank = "500"; A.tankLoc = "Above ground"; }
+    return;
+  }
+  if(s.id==="service"){
+    if(mode==="potp"){
+      box.innerHTML = chipsHTML([
+        {v:"200",l:"200-amp service",s:"They know this much"},
+        {v:"100",l:"100-amp service"},
+        {v:"never",l:"Never looked at it"},
+        {v:"dk",l:"Don't know",dk:true}
+      ], A.panelKnow);
+      wireChips(box, s, function(){ return A.panelKnow; }, function(v){
+        A.panelKnow = v;
+        A.serviceAmps = v==="200" ? "200A" : v==="100" ? "100A" : "To confirm";
+        A.panelWork = "unknown";
+      });
+      box.insertAdjacentHTML("beforeend", '<div class="note">Whatever they gave us is on the picture — dashed, because the quote still needs <b>open breaker spaces</b> and the <b>meter-to-panel run</b>. Those are Part 4.</div>');
+      return;
+    }
+    var a1 = document.createElement("div");
+    a1.innerHTML = segHTML("Service size", ["100A","150A","200A","400A"], A.serviceAmps);
+    box.appendChild(a1);
+    wireSeg(a1, function(v){ A.serviceAmps = v; afterAnswer(s); renderFlowSoft(s); });
+    var a2 = document.createElement("div");
+    a2.innerHTML = '<div class="opt-label">Panel scope</div><div class="seg">'+
+      [["none","No panel work"],["upgrade","Full panel upgrade"],["subpanel","Dedicated subpanel"]].map(function(o){
+        return '<button data-v="'+o[0]+'" class="'+(A.panelWork===o[0]?"active":"")+'">'+o[1]+'</button>';
+      }).join("")+'</div>';
+    box.appendChild(a2);
+    wireSeg(a2, function(v){ A.panelWork = v; afterAnswer(s); renderFlowSoft(s); });
+    return;
+  }
+  if(s.id==="battery"){
+    box.innerHTML = chipsHTML([
+      {v:"bank",l:"Battery bank",s:"Silent stored power, sized below"},
+      {v:"boost",l:"PowerBoost",s:"Battery assist built into the generator"},
+      {v:"none",l:"No battery",s:"Generator only"}
+    ], A.battType);
+    wireChips(box, s, function(){ return A.battType; }, function(v){
+      A.battType = v;
+      if(v==="bank" && !A.batt) A.batt = 2;
+      renderFlowSoft(s);
+    });
+    if(A.battType==="bank"){
+      var lab = document.createElement("div"); lab.className = "batt-lab";
+      var kwh = A.batt*5, usable = kwh*0.9;
+      function hrs(kw){ return usable/kw; }
+      function bar(label, kw){
+        var h = hrs(kw), w = Math.min(100, h/36*100);
+        return '<div class="r"><span>'+label+'</span><span class="bar"><i style="width:'+w+'%"></i></span><span class="hrs">'+(h>=1? h.toFixed(h<10?1:0)+" hrs" : Math.round(h*60)+" min")+'</span></div>';
+      }
+      var gauge = ""; for(var i=0;i<10;i++){ gauge += '<i class="'+(i < A.batt*2.5 ? "full":"")+'"></i>'; }
+      lab.innerHTML =
+        '<div style="display:flex;justify-content:space-between;align-items:end;gap:10px;flex-wrap:wrap">'+
+          '<div><div class="batt-big mono">'+kwh+' <small>kWh stored</small></div><div style="color:var(--muted);font-size:13px;font-weight:600">'+A.batt+' module'+(A.batt>1?"s":"")+' · 5 kWh each · lithium iron phosphate (LFP)</div></div>'+
+          '<div class="stepper"><button id="bMinus" aria-label="Remove a battery module">−</button><button id="bPlus" aria-label="Add a battery module">+</button></div>'+
+        '</div>'+
+        '<div class="mods">'+[1,2,3,4].map(function(n){ return '<i class="'+(n<=A.batt?"full":"")+'">MODULE '+n+'</i>'; }).join("")+'</div>'+
+        '<div class="batt-gauge">'+gauge+'</div>'+
+        '<div class="runtime">'+ bar("Essentials only · fridge, lights, Wi-Fi", 0.6) + bar("Typical evening · TV, kitchen, devices", 1.8) + bar("Heavy use · oven + laundry running", 3.5) +'</div>'+
+        '<div class="note"><b>How it works with the generator:</b> the battery carries the home quietly, the generator starts only to recharge it or carry the biggest loads — then shuts back off. Less fuel, less noise, less wear.</div>';
+      box.appendChild(lab);
+      lab.querySelector("#bMinus").addEventListener("click", function(){ if(A.batt>1){ A.batt--; renderFlowSoft(s); afterAnswer(s); } });
+      lab.querySelector("#bPlus").addEventListener("click", function(){ if(A.batt<4){ A.batt++; renderFlowSoft(s); afterAnswer(s); } });
+    }
+    if(A.battType==="boost"){
+      box.insertAdjacentHTML("beforeend", '<div class="note"><b>PowerBoost</b> pairs a battery with the generator so starting surges — the AC kicking on — get covered without jumping to the next generator size. Watch the badge land on the generator in the picture.</div>');
+    }
+    if(A.battType==="boost" && (!A.brands || A.brands.indexOf("Kohler")<0)){
+      box.insertAdjacentHTML("beforeend", '<div class="note" style="color:var(--red)"><b>Heads up:</b> PowerBoost is a Kohler feature, and Kohler isn\'t one of the brands on this build. Add Kohler at the brand step, or switch to the battery bank.</div>');
+    }
+    return;
+  }
+}
+/* re-render the question body in place (composite steps) without losing scroll */
+function renderFlowSoft(s){ renderFlow(); renderDiagram(); renderSummary(); }
+
+/* ================= finish ================= */
+function buildSpec(){
+  var L = [];
+  L.push("BUILD-OUT SPEC — no prices, scope only");
+  L.push("Mode: "+(mode==="potp" ? "Price over the phone (stopped at the information wall)" : cameFromPotp ? "Virtual appointment (continued from POTP call)" : "Rehash build-out / virtual appointment"));
+  L.push("");
+  L.push("PART 1 — THE AC");
+  SUMMARY_IDS.slice(0,4).forEach(function(id){
+    if(id==="acTon2" && !(A.acCount==="2"||A.acCount==="3")) return;
+    if(answered(id)) L.push("• "+SUMMARY_NAMES[id]+": "+specFor(id));
+  });
+  L.push("");
+  L.push("PART 2 — THE LOAD");
+  var lm = loadMath();
+  lm.items.forEach(function(it){ L.push("• "+it.name+": "+fmtW(it.run)+" running"); });
+  L.push("• Running load total: "+fmtW(lm.totalRun));
+  L.push("• Peak with AC start: "+fmtW(lm.peak));
+  L.push("• Recommended generator size: "+lm.rec+" kW");
+  if(answered("genKw")) L.push("• Size in this build: "+A.genKw+" kW"+(parseInt(A.genKw)<lm.rec ? " — UNDER the recommended size" : ""));
+  L.push("");
+  L.push("PART 3 — THE BUILD");
+  SUMMARY_IDS.slice(6).forEach(function(id){ if(answered(id)) L.push("• "+SUMMARY_NAMES[id]+": "+specFor(id)); });
+  if(A.brands && A.brands.length>1){
+    L.push("");
+    L.push("BUILDS BY BRAND");
+    A.brands.forEach(function(br){ L.push("• "+br+": "+brandBuildLine(br)); });
+  }
+  L.push("");
+  L.push("PART 4 — HARD QUESTIONS");
+  Object.keys(HARD_LABELS).forEach(function(id){
+    if(hard[id]!==undefined) L.push("• "+HARD_LABELS[id]+": "+(hard[id]==="dk" ? "TO CONFIRM ON SITE" : hard[id]));
+  });
+  var gaps = currentGaps();
+  if(gaps.length){
+    L.push("");
+    L.push("STILL NEEDED:");
+    gaps.forEach(function(id){ L.push("• "+gapLabel(id)); });
+  }
+  return L.join("\n");
+}
+function renderFinish(card){
+  var list = steps();
+  var gaps = currentGaps();
+  var html = '<div class="partline"><span class="partchip">Done</span><span class="stepcount">All '+list.length+' questions walked</span></div>'+
+    '<div class="prog"><i style="width:100%"></i></div>';
+  if(mode==="potp"){
+    html += '<p class="qtext">That\'s the wall — and the wall has one door: the appointment.</p>'+
+      '<p class="qhelp">This is exactly where an honest phone quote has to stop. '+(gaps.length ? '<b>'+gaps.length+' piece'+(gaps.length>1?"s":"")+' of information</b> an accurate number is built on '+(gaps.length>1?"are":"is")+' still missing — every one of them tagged on the picture behind us. Each one has to be measured, read off a nameplate, or calculated. None of that happens over the phone.' : 'Every hard question got answered on this call — rare. The full questionnaire can finish right here.')+'</p>'+
+      '<p class="qhelp">So the call ends one way: <b>the virtual appointment gets booked</b>. It runs on <b>this same screen</b> — the build stays exactly as it is, and the gaps become the agenda.</p>'+
+      '<div class="qnav"><button class="btn" id="fBack">← Back to questions</button><span class="spacer"></span><button class="btn primary" id="fVirtual">Book the virtual appointment →</button></div>'+
+      '<p class="note">If they want something in hand before the appointment, send the build summary — it shows what was built, what the load needs, and exactly what\'s still missing. <b>No prices on it</b> — that\'s the point.</p>'+
+      '<div class="qnav"><button class="btn" id="fSheet">Open the build summary</button></div>';
+  } else {
+    html += '<p class="qtext">That\'s a thorough build.</p>'+
+      '<p class="qhelp">Every question ServiceTitan asks on the intake has an answer, and the picture behind us is the proof — each piece is there because a question put it there.'+(gaps.length ? ' <b>'+gaps.length+' item'+(gaps.length>1?"s are":" is")+' flagged to confirm</b> — they\'re on the agenda list, not buried.' : ' Nothing is flagged outstanding.')+'</p>'+
+      '<p class="qhelp">The spec below is the build in ServiceTitan\'s own order — ready to drop into the quote.</p>'+
+      '<textarea class="specbox" id="specBox" readonly>'+buildSpec()+'</textarea>'+
+      '<div class="qnav"><button class="btn" id="fBack">← Back to questions</button><button class="btn" id="fCopy">Copy build spec</button><button class="btn" id="fSheet">Open the build summary</button><span class="spacer"></span><button class="btn" id="fReset">Start a new build</button></div>'+
+      '<p class="note" id="copyNote" style="display:none"></p>';
+  }
+  card.innerHTML = html;
+  card.querySelector("#fBack").addEventListener("click", function(){ finished = false; cur = steps().length-1; renderFlow(); });
+  var fv = card.querySelector("#fVirtual");
+  if(fv) fv.addEventListener("click", switchToVirtual);
+  var fs = card.querySelector("#fSheet");
+  if(fs) fs.addEventListener("click", openSheet);
+  var fc = card.querySelector("#fCopy");
+  if(fc) fc.addEventListener("click", function(){
+    var box = document.getElementById("specBox"), note = document.getElementById("copyNote");
+    box.select();
+    function done(ok){ note.style.display=""; note.innerHTML = ok ? "<b>Copied.</b> The spec is on your clipboard, ready to paste into the ServiceTitan quote." : "Select the spec above and copy it — it's formatted and ready to paste into the ServiceTitan quote."; }
+    if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(box.value).then(function(){ done(true); }, function(){ try{ done(document.execCommand("copy")); }catch(e){ done(false); } });
+    else { try{ done(document.execCommand("copy")); }catch(e){ done(false); } }
+  });
+  var fr = card.querySelector("#fReset");
+  if(fr) fr.addEventListener("click", resetAll);
+}
+
+/* ================= print / email build summary ================= */
+function renderPrintSheet(){
+  var doc = document.getElementById("sheetDoc");
+  if(!doc) return;
+  var lm = loadMath();
+  var dateStr = new Date().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"});
+  var h = '<h1>Home backup build — summary</h1>'+
+    '<p class="sh-meta">'+dateStr+' · Built question by question from the homeowner\'s answers · <b>No prices</b> — an exact quote follows verification of anything marked still needed.</p>';
+  h += '<h2>The build</h2>';
+  var any = SUMMARY_IDS.some(function(id){ return answered(id); });
+  if(any){
+    h += '<ul class="sh-list">'+SUMMARY_IDS.map(function(id){
+      if(id==="acTon2" && !(A.acCount==="2"||A.acCount==="3")) return "";
+      if(!answered(id)) return '<li><span>'+SUMMARY_NAMES[id]+'</span><span>Not answered</span></li>';
+      return '<li><span>'+SUMMARY_NAMES[id]+'</span><span>'+specFor(id)+'</span></li>';
+    }).join("")+'</ul>';
+  } else {
+    h += '<p class="sh-p">Nothing has been answered yet — the build is still empty.</p>';
+  }
+  if(A.brands && A.brands.length>1 && answered("genKw")){
+    h += '<h2>Builds by brand</h2><ul class="sh-list">'+A.brands.map(function(br){
+      return '<li><span><b>'+br+'</b></span><span>'+brandBuildLine(br)+'</span></li>';
+    }).join("")+'</ul><p class="sh-p">Same load, same scope — the brand is the only difference between these builds.</p>';
+  }
+  if(answered("acCount")){
+    h += '<h2>Your load — and why this size</h2><ul class="sh-list">'+lm.items.map(function(it){
+      return '<li><span>'+it.name+'</span><span>'+fmtW(it.run)+' running</span></li>';
+    }).join("")+'</ul>'+
+    '<p class="sh-p">Total running load: <b>'+fmtW(lm.totalRun)+'</b>. When the air conditioner starts, the peak reaches <b>'+fmtW(lm.peak)+'</b> — that starting second is the hardest moment a generator ever faces, and it is what sets the size. <b>Recommended generator: '+lm.rec+' kW.</b>'+(pieceOn("generator") ? ' This build carries a '+A.genKw+' kW unit'+(parseInt(A.genKw)<lm.rec ? ' — under the recommendation, so some loads below are left off or shed.' : '.') : ' No size has been picked yet.')+'</p>';
+    h += '<h2>What stays on in an outage</h2><ul class="sh-list">'+outageRows().map(function(L){
+      return '<li><span>'+L[0]+'</span><span>'+(L[1] ? L[2] : 'Not covered')+'</span></li>';
+    }).join("")+'</ul>';
+  }
+  var gaps = currentGaps();
+  h += '<h2>Still needed</h2>';
+  if(gaps.length){
+    h += '<ul class="sh-list">'+gaps.map(function(id){ return '<li><span>'+gapLabel(id)+'</span><span>To verify</span></li>'; }).join("")+'</ul>'+
+    '<p class="sh-p">These items are read off nameplates, measured on site, or calculated — they are why an exact price can\'t come from a phone call, and they are the agenda for the appointment.</p>';
+  } else {
+    h += '<p class="sh-p">Nothing outstanding — every question on the list has an answer.</p>';
+  }
+  h += '<h2>Next step</h2><p class="sh-p">The virtual appointment: this same build, on screen together, confirming the still-needed items and turning this summary into an exact quote.</p>'+(sheetLink ? '<p class="sh-p">Walk through this build yourself: <b>'+sheetLink.replace(/&/g,"&amp;").replace(/</g,"&lt;")+'</b></p>' : '');
+  doc.innerHTML = h;
+  var em = document.getElementById("sheetEmail");
+  if(em) em.setAttribute("href", "mailto:?subject="+encodeURIComponent("Your home backup build — summary")+"&body="+encodeURIComponent(buildEmailText()));
+}
+function buildEmailText(){
+  var lm = loadMath();
+  var L = [];
+  L.push("YOUR HOME BACKUP BUILD — SUMMARY");
+  L.push(new Date().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"}));
+  L.push("No prices — the exact quote follows verification of the still-needed items below.");
+  L.push("");
+  L.push("THE BUILD");
+  SUMMARY_IDS.forEach(function(id){
+    if(id==="acTon2" && !(A.acCount==="2"||A.acCount==="3")) return;
+    if(answered(id)) L.push("- "+SUMMARY_NAMES[id]+": "+specFor(id));
+  });
+  if(A.brands && A.brands.length>1 && answered("genKw")){
+    L.push("");
+    L.push("BUILDS BY BRAND");
+    A.brands.forEach(function(br){ L.push("- "+br+": "+brandBuildLine(br)); });
+  }
+  if(answered("acCount")){
+    L.push("");
+    L.push("YOUR LOAD");
+    lm.items.forEach(function(it){ L.push("- "+it.name+": "+fmtW(it.run)+" running"); });
+    L.push("Running load total: "+fmtW(lm.totalRun)+" · Peak when the AC starts: "+fmtW(lm.peak));
+    L.push("Recommended generator size: "+lm.rec+" kW"+(answered("genKw") ? " · In this build: "+A.genKw+" kW" : ""));
+  }
+  var gaps = currentGaps();
+  L.push("");
+  L.push("STILL NEEDED");
+  if(gaps.length) gaps.forEach(function(id){ L.push("- "+gapLabel(id)); });
+  else L.push("- Nothing outstanding");
+  L.push("");
+  L.push("NEXT STEP: the virtual appointment — same build, on screen together — confirms the items above and turns this summary into an exact quote.");
+  L.push("");
+  if(sheetLink) L.push("Walk through the build yourself: "+sheetLink);
+  return L.join("\n");
+}
+function openSheet(){
+  renderPrintSheet();
+  document.body.classList.add("sheet-open");
+  window.scrollTo({top:0});
+}
+function closeSheet(){ document.body.classList.remove("sheet-open"); }
+var sbBtn = document.getElementById("sheetBack");
+if(sbBtn) sbBtn.addEventListener("click", closeSheet);
+var slInput = document.getElementById("sheetLink");
+if(slInput) slInput.addEventListener("input", function(){ sheetLink = slInput.value.trim(); renderPrintSheet(); });
+
+/* ================= modes ================= */
+function setMode(m){
+  mode = m; finished = false;
+  document.getElementById("modeRehash").classList.toggle("active", m==="rehash");
+  document.getElementById("modePotp").classList.toggle("active", m==="potp");
+  document.getElementById("modeNote").innerHTML = m==="rehash"
+    ? "<span><b>Rehash build-out.</b> The full ServiceTitan questionnaire — Part 1 the AC, Part 2 the load, Part 3 the build, Part 4 the hard questions. This is the screen the virtual appointment runs on.</span>"
+    : "<span><b>Price over the phone.</b> Not a pricing tool — it's the wall. Whatever the customer can tell us goes on the picture; everything an accurate quote still needs stays tagged on it, in plain sight.</span>";
+  /* land on the first unanswered question in this mode's path */
+  var list = steps(); cur = list.length-1;
+  for(var i=0;i<list.length;i++){ if(!answered(list[i].id)){ cur = i; break; } }
+  renderFlow(); renderDiagram(); renderSummary();
+}
+function switchToVirtual(){
+  carriedGaps = currentGaps().slice();
+  cameFromPotp = true;
+  setMode("rehash");
+  document.getElementById("flowCard").scrollIntoView({behavior:"smooth"});
+}
+document.getElementById("modeRehash").addEventListener("click", function(){ if(mode!=="rehash") setMode("rehash"); });
+document.getElementById("modePotp").addEventListener("click", function(){ if(mode!=="potp") setMode("potp"); });
+
+/* ================= outage / reset / piece clicks ================= */
+function updateOutageText(){
+  if(!outage) return;
+  var banner = document.getElementById("outageBanner");
+  if(pieceOn("generator") && pieceOn("battery")) banner.textContent = "⚡ Utility is down. The battery covered the first seconds without a blink, the generator started on its own, and the transfer switch moved the whole home over. Tonight, the generator rests and the battery carries the house in silence.";
+  else if(pieceOn("generator")) banner.textContent = "⚡ Utility is down. The generator started on its own and the transfer switch moved the home over — everything in this build is running. It will run as long as the fuel holds.";
+  else if(pieceOn("battery")) banner.textContent = "🔋 Utility is down and there's no generator in this build — the battery alone is carrying the essentials until it runs down. This is why the battery is a partner to the generator, not a replacement for it.";
+  else banner.textContent = "Utility is down — and nothing has been built yet. The home is dark. Answer the questions and watch what each piece changes.";
+}
+document.getElementById("outageBtn").addEventListener("click", function(){
+  outage = !outage;
+  document.getElementById("stage").classList.toggle("outage", outage);
+  document.getElementById("utilX").style.display = outage ? "" : "none";
+  this.textContent = outage ? "↩ Restore utility power" : "⚡ Simulate an outage";
+  renderDiagram();
+});
+function resetAll(){
+  A = {}; hard = {}; cur = 0; finished = false; cameFromPotp = false; carriedGaps = [];
+  outage = false;
+  document.getElementById("stage").classList.remove("outage");
+  document.getElementById("utilX").style.display = "none";
+  document.getElementById("outageBtn").textContent = "⚡ Simulate an outage";
+  renderFlow(); renderDiagram(); renderSummary();
+  window.scrollTo({top:0, behavior:"smooth"});
+}
+document.getElementById("resetBtn").addEventListener("click", resetAll);
+
+document.querySelectorAll(".piece").forEach(function(el){
+  el.addEventListener("click", function(){
+    var piece = el.dataset.piece;
+    var list = steps();
+    for(var i=0;i<list.length;i++){
+      var s = list[i];
+      if(s.piece===piece && !s.hard){ gotoStep(s.id); return; }
+    }
+  });
+});
+
+/* ================= init — bone dry ================= */
+setMode("rehash");
+</script>
+</body>
+</html>
