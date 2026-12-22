@@ -153,9 +153,11 @@ body.dark .whybox b{color:var(--amber)}
 .appliance.shed .body{stroke-dasharray:5 4}
 .appliance.shed .apfeed{stroke-dasharray:4 5}
 .appliance .apled{fill:#c7d0da}
+.appliance.out{opacity:.16}
+.appliance.out .body{stroke-dasharray:4 5}
+.appliance.out .apfeed{stroke-dasharray:3 6}
 .stage.outage .appliance.powered .apled{fill:#35d99a}
 .stage.outage .appliance.powered .body{stroke:#0a9668}
-#apBusG{cursor:default}
 
 /* ---------- summary / gaps ---------- */
 .count-row{display:flex;gap:10px;margin-bottom:14px}
@@ -531,15 +533,11 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
 
         <rect x="0" y="468" width="960" height="3" fill="#000" opacity=".06"/>
 
-        <!-- APPLIANCE LOADS — fixed slots in the yard, fed from the panel bus.
-             Each appears only when its load question has it selected; tap one
-             to cycle it: in the build → shed at AC start → out. -->
-        <g class="piece" id="apBusG">
-          <path d="M693 386 V474 M72 474 H888" fill="none" stroke="#8a97a8" stroke-width="2.5" stroke-linejoin="round"/>
-        </g>
-
+        <!-- APPLIANCE LOADS — fixed slots in the yard, each with its own
+             line back to the panel. Appears once the load build selects it;
+             tap one to cycle it: in the build → shed at AC start → out. -->
         <g class="piece appliance" id="ap-fridge" data-appliance="fridge">
-          <path class="apfeed" d="M72 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <path class="apfeed" d="M693 384 V468 Q382.5 478 72 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="45" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="49" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
           <rect x="55" y="499" width="34" height="24" rx="3" fill="#dfe6ee" stroke="#9fb0c3" stroke-width="1.5"/>
@@ -549,7 +547,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <text x="72" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Fridge</text>
         </g>
         <g class="piece appliance" id="ap-fridge2" data-appliance="fridge2">
-          <path class="apfeed" d="M140 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <path class="apfeed" d="M693 384 V468 Q416.5 478 140 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="113" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="117" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
           <rect x="133" y="507" width="10" height="4" rx="2" fill="#5b6b82"/>
@@ -559,7 +557,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <text x="140" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Freezer</text>
         </g>
         <g class="piece appliance" id="ap-microwave" data-appliance="microwave">
-          <path class="apfeed" d="M208 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <path class="apfeed" d="M693 384 V468 Q450.5 478 208 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="181" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="185" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
           <rect x="190" y="500" width="20" height="22" rx="3" fill="#33465e"/>
@@ -570,7 +568,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <text x="208" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Microwave</text>
         </g>
         <g class="piece appliance" id="ap-dishwasher" data-appliance="dishwasher">
-          <path class="apfeed" d="M276 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <path class="apfeed" d="M693 384 V468 Q484.5 478 276 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="249" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="253" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
           <rect x="258" y="499" width="36" height="24" rx="3" fill="#e8edf3" stroke="#9fb0c3" stroke-width="1.5"/>
@@ -581,7 +579,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <text x="276" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Dishwasher</text>
         </g>
         <g class="piece appliance" id="ap-range" data-appliance="range">
-          <path class="apfeed" d="M344 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <path class="apfeed" d="M693 384 V468 Q518.5 478 344 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="317" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="321" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
           <rect x="326" y="499" width="36" height="12" rx="3" fill="#33465e"/>
@@ -592,7 +590,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <text x="344" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Range</text>
         </g>
         <g class="piece appliance" id="ap-washer" data-appliance="washer">
-          <path class="apfeed" d="M412 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <path class="apfeed" d="M693 384 V468 Q552.5 478 412 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="385" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="389" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
           <rect x="394" y="499" width="36" height="24" rx="3" fill="#e8edf3" stroke="#9fb0c3" stroke-width="1.5"/>
@@ -603,7 +601,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <text x="412" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Washer</text>
         </g>
         <g class="piece appliance" id="ap-dryer" data-appliance="dryer">
-          <path class="apfeed" d="M480 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <path class="apfeed" d="M693 384 V468 Q586.5 478 480 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="453" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="457" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
           <rect x="462" y="499" width="36" height="24" rx="3" fill="#e8edf3" stroke="#9fb0c3" stroke-width="1.5"/>
@@ -613,7 +611,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <text x="480" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Dryer</text>
         </g>
         <g class="piece appliance" id="ap-waterheater" data-appliance="waterheater">
-          <path class="apfeed" d="M548 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <path class="apfeed" d="M693 384 V468 Q620.5 478 548 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="521" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="525" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
           <rect x="539" y="498" width="18" height="26" rx="5" fill="#dfe6ee" stroke="#5b6b82" stroke-width="1.8"/>
@@ -625,7 +623,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <text x="548" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Water heater</text>
         </g>
         <g class="piece appliance" id="ap-wellpump" data-appliance="wellpump">
-          <path class="apfeed" d="M616 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <path class="apfeed" d="M693 384 V468 Q654.5 478 616 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="589" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="593" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
           <path d="M626 510 V500" stroke="#5b6b82" stroke-width="2.5" stroke-linecap="round"/>
@@ -636,7 +634,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <text x="616" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Well pump</text>
         </g>
         <g class="piece appliance" id="ap-sump" data-appliance="sump">
-          <path class="apfeed" d="M684 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <path class="apfeed" d="M693 384 V468 Q688.5 478 684 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="657" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="661" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
           <circle cx="681" cy="509" r="2" fill="#5b6b82"/>
@@ -647,7 +645,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <text x="684" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Sump pump</text>
         </g>
         <g class="piece appliance" id="ap-pool" data-appliance="pool">
-          <path class="apfeed" d="M752 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <path class="apfeed" d="M693 384 V468 Q722.5 478 752 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="725" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="729" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
           <rect x="735" y="506" width="34" height="18" rx="4" fill="#e8edf3" stroke="#9fb0c3" stroke-width="1.5"/>
@@ -658,7 +656,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <text x="752" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Pool pump</text>
         </g>
         <g class="piece appliance" id="ap-hottub" data-appliance="hottub">
-          <path class="apfeed" d="M820 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <path class="apfeed" d="M693 384 V468 Q756.5 478 820 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="793" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="797" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
           <rect x="801" y="510" width="38" height="18" rx="9" fill="#dfe6ee" stroke="#5b6b82" stroke-width="1.8"/>
@@ -668,7 +666,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <text x="820" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Hot tub</text>
         </g>
         <g class="piece appliance" id="ap-ev" data-appliance="ev">
-          <path class="apfeed" d="M888 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <path class="apfeed" d="M693 384 V468 Q790.5 478 888 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="861" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="865" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
           <rect x="883" y="502" width="6" height="24" rx="2" fill="#5b6b82"/>
@@ -687,7 +685,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
       <span><span class="swatch" style="background:#6d4bd8"></span><b>Battery flow</b></span>
       <span><b>A piece appears only after its question is answered</b></span>
       <span><span style="color:var(--red);font-weight:900">⚠ dashed tag</span> = <b>information still needed</b></span>
-      <span><b>Tap an appliance</b> in the picture to cycle it: in the build → shed → out</span>
+      <span><b>Tap an appliance</b> in the picture to cycle it: in the build → shed → out — dimmed icons can always be tapped back in</span>
     </div>
   </section>
 
@@ -851,9 +849,16 @@ function loadApplianceOn(id){
   var key = a.group==="kitchen" ? "loadsKitchen" : "loadsHome";
   return Array.isArray(A[key]) && A[key].indexOf(id)>=0;
 }
+/* "out" is a real third state: the appliance stays drawn as a dim ghost so
+   it can always be tapped back in — it never vanishes from the picture */
+function applianceOut(id){
+  if(mode==="potp") return false;
+  return Array.isArray(A.apOut) && A.apOut.indexOf(id)>=0;
+}
 /* the picture is a control: tap an appliance to cycle it
-   out → in the build → shed at AC start → out (shed only exists once
-   load-shed modules are in the build) */
+   out → in the build → shed at AC start → out. Shed only bites once
+   load-shed modules are in the build; without them a tap still cycles
+   in ↔ out and the icon stays visible either way. */
 function tapAppliance(id){
   var a = applianceById(id); if(!a) return;
   var key = a.group==="kitchen" ? "loadsKitchen" : "loadsHome";
@@ -862,19 +867,20 @@ function tapAppliance(id){
   var shedActive = pieceOn("loadshed");
   var shed = shedIds();
   var isShed = shed.indexOf(id)>=0;
+  function setOut(on){
+    if(!Array.isArray(A.apOut)) A.apOut = [];
+    var j = A.apOut.indexOf(id);
+    if(on && j<0) A.apOut.push(id);
+    if(!on && j>=0) A.apOut.splice(j,1);
+  }
   function unshed(id){
     if(!Array.isArray(A.shedIds)) return;
     var r = A.shedIds.filter(function(x){ return x!==id; });
     if(r.length) A.shedIds = r; else delete A.shedIds;
   }
-  if(i<0){ arr.push(id); unshed(id); }
+  if(i<0){ arr.push(id); setOut(false); unshed(id); }
   else if(shedActive && !isShed){ A.shedIds = shed.concat([id]); }
-  else if(shedActive && isShed){
-    arr.splice(i,1);
-    var rest = shed.filter(function(x){ return x!==id; });
-    if(rest.length) A.shedIds = rest; else delete A.shedIds;
-  }
-  else { arr.splice(i,1); unshed(id); }
+  else { arr.splice(i,1); unshed(id); setOut(true); }
   renderFlowSoft();
 }
 function loadPanelHTML(){
@@ -1231,18 +1237,19 @@ function renderDiagram(){
     var inFlow = mode==="potp" ? true : hard[id]==="dk";
     if(pieceVisible && inFlow) document.getElementById(t).classList.add("shown");
   });
-  /* appliance loads — each appears only once the load build has it selected */
-  var anyAppliance = false;
+  /* appliance loads — each appears once the load build has it selected;
+     "out" appliances stay as dim ghosts so they can be tapped back in */
+  var genOn = pieceOn("generator"), battOn = pieceOn("battery");
   APPLIANCES.forEach(function(a){
     var el = document.getElementById("ap-"+a.id); if(!el) return;
     var on = loadApplianceOn(a.id);
-    el.classList.toggle("shown", on);
+    var out = !on && applianceOut(a.id);
     var shed = on && isShedAppliance(a.id);
+    el.classList.toggle("shown", on || out);
     el.classList.toggle("shed", shed);
-    el.classList.toggle("powered", on && !shed);
-    if(on) anyAppliance = true;
+    el.classList.toggle("out", out);
+    el.classList.toggle("powered", on && !shed && (genOn || (battOn && a.id==="fridge")));
   });
-  var busG = document.getElementById("apBusG"); if(busG) busG.classList.toggle("shown", anyAppliance);
   drawBattMods();
   /* status line */
   var stage = document.getElementById("stage");
@@ -1799,7 +1806,12 @@ function updateOutageText(){
   if(pieceOn("generator") && pieceOn("battery")) banner.textContent = "⚡ Utility is down. The battery covered the first seconds without a blink, the generator started on its own, and the transfer switch moved the whole home over. Tonight, the generator rests and the battery carries the house in silence.";
   else if(pieceOn("generator")) banner.textContent = "⚡ Utility is down. The generator started on its own and the transfer switch moved the home over — everything in this build is running. It will run as long as the fuel holds.";
   else if(pieceOn("battery")) banner.textContent = "🔋 Utility is down and there's no generator in this build — the battery alone is carrying the essentials until it runs down. This is why the battery is a partner to the generator, not a replacement for it.";
-  else banner.textContent = "Utility is down — and nothing has been built yet. The home is dark. Answer the questions and watch what each piece changes.";
+  else {
+    var apps = [];
+    APPLIANCES.forEach(function(a){ if(loadApplianceOn(a.id)) apps.push(a.name); });
+    if(apps.length) banner.textContent = "⚡ Utility is down — no generator or battery is in this build yet, so the "+apps.length+" load"+(apps.length>1?"s":"")+" on the picture ("+apps.slice(0,3).join(", ")+(apps.length>3?", …":"")+") stay dark. They're still in the math — they're what the generator size is being built around.";
+    else banner.textContent = "Utility is down — and nothing has been built yet. The home is dark. Answer the questions and watch what each piece changes.";
+  }
 }
 document.getElementById("outageBtn").addEventListener("click", function(){
   outage = !outage;
@@ -1839,7 +1851,7 @@ document.querySelectorAll(".appliance").forEach(function(el){
    Worker + Durable Object. The solo experience is untouched: without a
    session code in the URL and without pressing "Start a live session",
    nothing in this block ever runs. */
-var LS = {ws:null, code:null, role:null, applying:false, timer:null, myId:"", left:false, pendingCode:null};
+var LS = {ws:null, code:null, role:null, applying:false, timer:null, myId:"", left:false, pendingCode:null, gotSnapshot:false};
 (function(){
   var m = location.pathname.match(/\/session\/([A-Za-z0-9]{4,12})/i) || location.search.match(/[?&]s=([A-Za-z0-9]{4,12})/i);
   LS.myId = "c"+Math.random().toString(36).slice(2)+Date.now().toString(36);
@@ -1861,6 +1873,7 @@ function queueState(){
 }
 function applyRemote(msg){
   var s = msg.state; if(!s) return;
+  LS.gotSnapshot = true;
   clearTimeout(LS.timer);
   LS.applying = true;
   try{
@@ -1896,10 +1909,17 @@ function connectLive(code, role){
   var proto = location.protocol==="https:" ? "wss:" : "ws:";
   var ws = new WebSocket(proto+"//"+location.host+"/api/ws?code="+encodeURIComponent(code));
   LS.ws = ws;
+  LS.gotSnapshot = false;
   ws.onopen = function(){
-    /* push current state only if this side actually has one — a fresh
-       joiner must not blank out a build the room already has */
+    /* push local state first only if this side actually has one — a fresh
+       joiner must not blank out a build the room already has. Then ask for
+       the room snapshot; if none arrives, ask again shortly. */
     if(hasLocalState()) ws.send(JSON.stringify({type:"state", clientId:LS.myId, state:sessionState()}));
+    ws.send(JSON.stringify({type:"sync", clientId:LS.myId}));
+    setTimeout(function(){
+      if(!LS.gotSnapshot && LS.ws===ws && ws.readyState===1)
+        ws.send(JSON.stringify({type:"sync", clientId:LS.myId}));
+    }, 3500);
   };
   ws.onmessage = function(ev){
     var msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }

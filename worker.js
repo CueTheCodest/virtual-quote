@@ -103,6 +103,15 @@ export class BuildSession {
     } catch {
       return;
     }
+    if (msg.type === "sync") {
+      // A joiner (or reloader) asking for the snapshot — reply to just
+      // this socket. Reliable even if the accept-time hello was lost.
+      await this.loadState();
+      try {
+        ws.send(JSON.stringify({ type: "hello", state: this.state }));
+      } catch {}
+      return;
+    }
     if (msg.type !== "state" || !msg.state) return;
 
     this.state = msg.state;
