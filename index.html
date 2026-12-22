@@ -147,6 +147,16 @@ body.dark .whybox b{color:var(--amber)}
 .runtime .bar i{display:block;height:100%;background:var(--green);border-radius:5px;transition:width .4s}
 .runtime .hrs{text-align:right;font-family:"IBM Plex Mono",monospace;font-size:12.5px}
 
+/* appliance loads — fixed slots in the yard, fed from the panel bus */
+.appliance .apfeed{transition:opacity .3s}
+.appliance.shed{opacity:.4}
+.appliance.shed .body{stroke-dasharray:5 4}
+.appliance.shed .apfeed{stroke-dasharray:4 5}
+.appliance .apled{fill:#c7d0da}
+.stage.outage .appliance.powered .apled{fill:#35d99a}
+.stage.outage .appliance.powered .body{stroke:#0a9668}
+#apBusG{cursor:default}
+
 /* ---------- summary / gaps ---------- */
 .count-row{display:flex;gap:10px;margin-bottom:14px}
 .count-box{flex:1;background:var(--surface2);border:1px solid var(--line);border-radius:13px;padding:12px;text-align:center}
@@ -318,7 +328,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <rect x="26" y="168" width="76" height="8" rx="3" fill="#8a6f4d"/>
           <rect x="76" y="188" width="30" height="42" rx="7" fill="#9fb0c3" stroke="#5b6b82" stroke-width="2"/>
           <circle cx="38" cy="162" r="5" fill="#5b6b82"/><circle cx="63" cy="162" r="5" fill="#5b6b82"/><circle cx="88" cy="162" r="5" fill="#5b6b82"/>
-          <text x="63" y="496" text-anchor="middle" font-size="12" font-weight="700" fill="#47603a">UTILITY</text>
+          <text x="63" y="484" text-anchor="middle" font-size="12" font-weight="700" fill="#47603a">UTILITY</text>
         </g>
         <path id="wireUtil" d="M72 172 C 280 118, 460 140, 606 208" fill="none" stroke="#33465e" stroke-width="3"/>
         <g id="utilX" style="display:none">
@@ -339,7 +349,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <path d="M216 408 l4 -4" stroke="#d64545" stroke-width="2"/>
           <rect x="126" y="442" width="10" height="12" fill="#5b6b82"/><rect x="210" y="442" width="10" height="12" fill="#5b6b82"/>
           <text id="tankLabel" x="168" y="426" text-anchor="middle" font-size="13" font-weight="800" fill="#33465e">500 gal LP</text>
-          <text x="173" y="492" text-anchor="middle" font-size="12" font-weight="700" fill="#47603a">FUEL</text>
+          <text x="173" y="482" text-anchor="middle" font-size="12" font-weight="700" fill="#47603a">FUEL</text>
         </g>
         <!-- FUEL: buried tank variant -->
         <g class="piece" data-piece="fuel" id="svg-fuel-buried" style="display:none">
@@ -347,7 +357,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <path d="M160 398 a13 10 0 0 1 26 0 z" fill="#5b6b82"/>
           <rect class="body" x="110" y="428" width="126" height="44" rx="22" fill="url(#tankGrad)" stroke="#5b6b82" stroke-width="2.5" stroke-dasharray="6 4" opacity=".75"/>
           <text id="tankLabelB" x="168" y="456" text-anchor="middle" font-size="13" font-weight="800" fill="#33465e">500 gal LP</text>
-          <text x="173" y="492" text-anchor="middle" font-size="12" font-weight="700" fill="#47603a">FUEL · BURIED</text>
+          <text x="173" y="480" text-anchor="middle" font-size="12" font-weight="700" fill="#47603a">FUEL · BURIED</text>
         </g>
         <!-- FUEL: natural gas meter (alt) -->
         <g class="piece" data-piece="fuel" id="svg-fuel-ng" style="display:none">
@@ -357,7 +367,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <path d="M174 412 l7 -6" stroke="#d64545" stroke-width="2.5"/>
           <rect x="166" y="448" width="16" height="14" fill="#5b6b82"/>
           <text x="174" y="438" text-anchor="middle" font-size="10.5" font-weight="800" fill="#33465e">GAS METER</text>
-          <text x="173" y="492" text-anchor="middle" font-size="12" font-weight="700" fill="#47603a">FUEL</text>
+          <text x="173" y="482" text-anchor="middle" font-size="12" font-weight="700" fill="#47603a">FUEL</text>
         </g>
 
         <!-- PAD + GENERATOR -->
@@ -381,7 +391,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
             <rect x="312" y="424" width="118" height="17" rx="8" fill="#6d4bd8"/>
             <text x="371" y="436" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">⚡ POWERBOOST</text>
           </g>
-          <text id="genLabel" x="385" y="492" text-anchor="middle" font-size="13" font-weight="800" fill="#47603a">24 kW</text>
+          <text id="genLabel" x="385" y="482" text-anchor="middle" font-size="13" font-weight="800" fill="#47603a">24 kW</text>
         </g>
         <!-- monitoring wifi -->
         <g class="piece" data-piece="monitoring" id="svg-monitoring">
@@ -475,7 +485,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
         <g class="piece" data-piece="battery" id="svg-battery">
           <rect class="halo" x="784" y="330" width="122" height="130" rx="14" fill="none" stroke="#e8930c" stroke-width="3"/>
           <g id="battMods"></g>
-          <text x="845" y="486" text-anchor="middle" font-size="12" font-weight="800" fill="#47603a">BATTERY BANK</text>
+          <text x="845" y="478" text-anchor="middle" font-size="12" font-weight="800" fill="#47603a">BATTERY BANK</text>
         </g>
 
         <!-- AC condensers (Part 1 — appear only when the AC questions are answered) -->
@@ -494,7 +504,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
             <path d="M564 410 l10 -3 M564 410 l-4 9 M564 410 l-9 -5" stroke="#5b6b82" stroke-width="2"/>
             <path d="M548 424 h32 M548 432 h32 M548 440 h32" stroke="#9fb0c3" stroke-width="2.5"/>
           </g>
-          <text id="acLabel" x="538" y="492" text-anchor="middle" font-size="12" font-weight="800" fill="#47603a">AC</text>
+          <text id="acLabel" x="538" y="482" text-anchor="middle" font-size="12" font-weight="800" fill="#47603a">AC</text>
         </g>
 
         <!-- INFO-NEEDED tags (POTP gaps / rehash confirm-on-site) -->
@@ -515,11 +525,159 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <text x="708" y="256" text-anchor="middle" font-size="11" font-weight="800" fill="#d64545">⚠ PANEL DETAILS NEEDED</text>
         </g>
         <g class="needtag" id="tag-site">
-          <rect x="700" y="492" width="212" height="24" rx="12" fill="#fff" stroke="#d64545" stroke-width="2" stroke-dasharray="5 4"/>
-          <text x="806" y="508" text-anchor="middle" font-size="11" font-weight="800" fill="#d64545">⚠ SITE CHECKS NEEDED</text>
+          <rect x="330" y="92" width="212" height="24" rx="12" fill="#fff" stroke="#d64545" stroke-width="2" stroke-dasharray="5 4"/>
+          <text x="436" y="108" text-anchor="middle" font-size="11" font-weight="800" fill="#d64545">⚠ SITE CHECKS NEEDED</text>
         </g>
 
         <rect x="0" y="468" width="960" height="3" fill="#000" opacity=".06"/>
+
+        <!-- APPLIANCE LOADS — fixed slots in the yard, fed from the panel bus.
+             Each appears only when its load question has it selected; tap one
+             to cycle it: in the build → shed at AC start → out. -->
+        <g class="piece" id="apBusG">
+          <path d="M693 386 V474 M72 474 H888" fill="none" stroke="#8a97a8" stroke-width="2.5" stroke-linejoin="round"/>
+        </g>
+
+        <g class="piece appliance" id="ap-fridge" data-appliance="fridge">
+          <path class="apfeed" d="M72 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <rect class="halo" x="45" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <rect class="body" x="49" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
+          <rect x="55" y="499" width="34" height="24" rx="3" fill="#dfe6ee" stroke="#9fb0c3" stroke-width="1.5"/>
+          <path d="M55 507 h34 M58 519 h28" stroke="#9fb0c3" stroke-width="1.3" stroke-dasharray="3 2"/>
+          <rect x="80" y="501" width="3" height="8" rx="1.5" fill="#5b6b82"/>
+          <circle class="apled" cx="89" cy="499" r="3"/>
+          <text x="72" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Fridge</text>
+        </g>
+        <g class="piece appliance" id="ap-fridge2" data-appliance="fridge2">
+          <path class="apfeed" d="M140 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <rect class="halo" x="113" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <rect class="body" x="117" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
+          <rect x="133" y="507" width="10" height="4" rx="2" fill="#5b6b82"/>
+          <rect x="121" y="510" width="38" height="16" rx="5" fill="#dfe6ee" stroke="#9fb0c3" stroke-width="1.5"/>
+          <path d="M121 516 h38" stroke="#9fb0c3" stroke-width="1.4"/>
+          <circle class="apled" cx="157" cy="499" r="3"/>
+          <text x="140" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Freezer</text>
+        </g>
+        <g class="piece appliance" id="ap-microwave" data-appliance="microwave">
+          <path class="apfeed" d="M208 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <rect class="halo" x="181" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <rect class="body" x="185" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
+          <rect x="190" y="500" width="20" height="22" rx="3" fill="#33465e"/>
+          <rect x="193" y="503" width="14" height="8" rx="2" fill="#4a5b70"/>
+          <rect x="213" y="500" width="11" height="5" rx="1" fill="#0f1b2d"/>
+          <circle cx="219" cy="510" r="1.7" fill="#9fb0c3"/><circle cx="219" cy="515" r="1.7" fill="#9fb0c3"/><circle cx="219" cy="520" r="1.7" fill="#9fb0c3"/>
+          <circle class="apled" cx="225" cy="499" r="3"/>
+          <text x="208" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Microwave</text>
+        </g>
+        <g class="piece appliance" id="ap-dishwasher" data-appliance="dishwasher">
+          <path class="apfeed" d="M276 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <rect class="halo" x="249" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <rect class="body" x="253" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
+          <rect x="258" y="499" width="36" height="24" rx="3" fill="#e8edf3" stroke="#9fb0c3" stroke-width="1.5"/>
+          <path d="M262 506 h28" stroke="#5b6b82" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="266" cy="512" r="1.5" fill="#5b6b82"/><circle cx="274" cy="512" r="1.5" fill="#5b6b82"/><circle cx="282" cy="512" r="1.5" fill="#5b6b82"/>
+          <path d="M258 518 h36" stroke="#9fb0c3" stroke-width="1.2"/>
+          <circle class="apled" cx="293" cy="499" r="3"/>
+          <text x="276" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Dishwasher</text>
+        </g>
+        <g class="piece appliance" id="ap-range" data-appliance="range">
+          <path class="apfeed" d="M344 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <rect class="halo" x="317" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <rect class="body" x="321" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
+          <rect x="326" y="499" width="36" height="12" rx="3" fill="#33465e"/>
+          <circle cx="334" cy="505" r="2.6" fill="#e8930c"/><circle cx="350" cy="505" r="2.6" fill="#e8930c"/>
+          <rect x="326" y="514" width="36" height="10" rx="2" fill="#dfe6ee" stroke="#9fb0c3" stroke-width="1.2"/>
+          <path d="M332 518 h24" stroke="#5b6b82" stroke-width="1.8" stroke-linecap="round"/>
+          <circle class="apled" cx="361" cy="499" r="3"/>
+          <text x="344" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Range</text>
+        </g>
+        <g class="piece appliance" id="ap-washer" data-appliance="washer">
+          <path class="apfeed" d="M412 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <rect class="halo" x="385" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <rect class="body" x="389" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
+          <rect x="394" y="499" width="36" height="24" rx="3" fill="#e8edf3" stroke="#9fb0c3" stroke-width="1.5"/>
+          <path d="M398 504 h28" stroke="#9fb0c3" stroke-width="1.2"/>
+          <circle cx="412" cy="514" r="8" fill="#dfeaff" stroke="#1f5fd6" stroke-width="2"/>
+          <circle cx="412" cy="514" r="3.5" fill="#bcd7f5"/>
+          <circle class="apled" cx="429" cy="499" r="3"/>
+          <text x="412" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Washer</text>
+        </g>
+        <g class="piece appliance" id="ap-dryer" data-appliance="dryer">
+          <path class="apfeed" d="M480 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <rect class="halo" x="453" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <rect class="body" x="457" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
+          <rect x="462" y="499" width="36" height="24" rx="3" fill="#e8edf3" stroke="#9fb0c3" stroke-width="1.5"/>
+          <circle cx="480" cy="514" r="8" fill="#fdf0d9" stroke="#e8930c" stroke-width="2"/>
+          <path d="M466 521 h28 M466 524 h28" stroke="#9fb0c3" stroke-width="1.4"/>
+          <circle class="apled" cx="497" cy="499" r="3"/>
+          <text x="480" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Dryer</text>
+        </g>
+        <g class="piece appliance" id="ap-waterheater" data-appliance="waterheater">
+          <path class="apfeed" d="M548 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <rect class="halo" x="521" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <rect class="body" x="525" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
+          <rect x="539" y="498" width="18" height="26" rx="5" fill="#dfe6ee" stroke="#5b6b82" stroke-width="1.8"/>
+          <path d="M544 498 V493 M552 498 V493" stroke="#5b6b82" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="548" cy="508" r="4.5" fill="#fff" stroke="#5b6b82" stroke-width="1.4"/>
+          <path d="M548 508 l2.5 -2.5" stroke="#d64545" stroke-width="1.2"/>
+          <circle cx="548" cy="520" r="2.5" fill="#9fb0c3"/>
+          <circle class="apled" cx="565" cy="499" r="3"/>
+          <text x="548" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Water heater</text>
+        </g>
+        <g class="piece appliance" id="ap-wellpump" data-appliance="wellpump">
+          <path class="apfeed" d="M616 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <rect class="halo" x="589" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <rect class="body" x="593" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
+          <path d="M626 510 V500" stroke="#5b6b82" stroke-width="2.5" stroke-linecap="round"/>
+          <rect x="601" y="510" width="30" height="16" rx="3" fill="#e8edf3" stroke="#9fb0c3" stroke-width="1.5"/>
+          <rect x="605" y="514" width="7" height="9" rx="2" fill="#dfeaff" stroke="#1f5fd6" stroke-width="1"/>
+          <path d="M612 522 q3 -2.5 6 0 q3 2.5 6 0" stroke="#1f5fd6" stroke-width="1.4" fill="none"/>
+          <circle class="apled" cx="633" cy="499" r="3"/>
+          <text x="616" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Well pump</text>
+        </g>
+        <g class="piece appliance" id="ap-sump" data-appliance="sump">
+          <path class="apfeed" d="M684 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <rect class="halo" x="657" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <rect class="body" x="661" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
+          <circle cx="681" cy="509" r="2" fill="#5b6b82"/>
+          <rect x="675" y="512" width="12" height="9" rx="2" fill="#e8930c"/>
+          <path d="M668 526 h30 l-5 -8 h-20 z" fill="#dfe6ee" stroke="#9fb0c3" stroke-width="1.5"/>
+          <path d="M670 524 q3 -2.5 6 0 q3 2.5 6 0 q3 -2.5 6 0" stroke="#1f5fd6" stroke-width="1.4" fill="none"/>
+          <circle class="apled" cx="701" cy="499" r="3"/>
+          <text x="684" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Sump pump</text>
+        </g>
+        <g class="piece appliance" id="ap-pool" data-appliance="pool">
+          <path class="apfeed" d="M752 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <rect class="halo" x="725" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <rect class="body" x="729" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
+          <rect x="735" y="506" width="34" height="18" rx="4" fill="#e8edf3" stroke="#9fb0c3" stroke-width="1.5"/>
+          <circle cx="747" cy="515" r="6" fill="#dfeaff" stroke="#1f5fd6" stroke-width="2"/>
+          <rect x="755" y="510" width="11" height="10" rx="2" fill="#5b6b82"/>
+          <path d="M764 521 q3 -2.5 6 0" stroke="#1f5fd6" stroke-width="1.4" fill="none"/>
+          <circle class="apled" cx="769" cy="499" r="3"/>
+          <text x="752" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Pool pump</text>
+        </g>
+        <g class="piece appliance" id="ap-hottub" data-appliance="hottub">
+          <path class="apfeed" d="M820 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <rect class="halo" x="793" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <rect class="body" x="797" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
+          <rect x="801" y="510" width="38" height="18" rx="9" fill="#dfe6ee" stroke="#5b6b82" stroke-width="1.8"/>
+          <ellipse cx="820" cy="518" rx="14" ry="4.5" fill="#bcd7f5"/>
+          <circle cx="810" cy="516" r="1.4" fill="#fff"/><circle cx="820" cy="515" r="1.4" fill="#fff"/><circle cx="830" cy="516" r="1.4" fill="#fff"/>
+          <circle class="apled" cx="837" cy="499" r="3"/>
+          <text x="820" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Hot tub</text>
+        </g>
+        <g class="piece appliance" id="ap-ev" data-appliance="ev">
+          <path class="apfeed" d="M888 474 V493" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
+          <rect class="halo" x="861" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <rect class="body" x="865" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
+          <rect x="883" y="502" width="6" height="24" rx="2" fill="#5b6b82"/>
+          <rect x="876" y="497" width="20" height="11" rx="3" fill="#33465e"/>
+          <path d="M886 499 l-3.5 6 h2.6 l-2 5.5 5.5 -7 h-2.6 z" fill="#ffd88a"/>
+          <path d="M889 508 C 897 514 899 522 895 528" stroke="#5b6b82" stroke-width="2" fill="none" stroke-linecap="round"/>
+          <circle class="apled" cx="905" cy="499" r="3"/>
+          <text x="888" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">EV charger</text>
+        </g>
       </svg>
     </div>
 
@@ -529,6 +687,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
       <span><span class="swatch" style="background:#6d4bd8"></span><b>Battery flow</b></span>
       <span><b>A piece appears only after its question is answered</b></span>
       <span><span style="color:var(--red);font-weight:900">⚠ dashed tag</span> = <b>information still needed</b></span>
+      <span><b>Tap an appliance</b> in the picture to cycle it: in the build → shed → out</span>
     </div>
   </section>
 
@@ -654,7 +813,7 @@ function loadMath(){
   if(backedT>0){
     var pool = totalRun - Math.round(largestT*1100);
     var shedCut = 0;
-    if(A.loadshed && A.loadshed!=="none"){ var big = 0; sel.forEach(function(a){ if(a.run>big) big = a.run; }); shedCut = big; }
+    if(A.loadshed && A.loadshed!=="none"){ var shed = shedIds(); sel.forEach(function(a){ if(shed.indexOf(a.id)>=0) shedCut += a.run; }); }
     peak = Math.round(acStart + Math.max(0, pool - shedCut)*0.65);
   } else {
     var mx = 0; items.forEach(function(it){ mx = Math.max(mx, it.start - it.run); });
@@ -670,19 +829,70 @@ function loadSpec(id){
   if(!sel.length) return "Essentials only";
   return sel.map(function(aid){ var a = applianceById(aid); return a ? a.name : aid; }).join(" · ");
 }
+/* which appliances the load-shed modules pause during the AC start.
+   A.shedIds is the explicit set once the user taps appliances in the scene;
+   until then it defaults to the single biggest load, same as always. */
+function shedIds(){
+  if(Array.isArray(A.shedIds)) return A.shedIds;
+  if(A.loadshed && A.loadshed!=="none"){
+    var sel = selAppliances(), big = null;
+    sel.forEach(function(a){ if(!big || a.run>big.run) big = a; });
+    return big ? [big.id] : [];
+  }
+  return [];
+}
+function shedNames(){
+  return shedIds().map(function(id){ var a = applianceById(id); return a ? a.name : id; });
+}
+function isShedAppliance(id){ return pieceOn("loadshed") && shedIds().indexOf(id)>=0; }
+function loadApplianceOn(id){
+  if(mode==="potp") return false;
+  var a = applianceById(id); if(!a) return false;
+  var key = a.group==="kitchen" ? "loadsKitchen" : "loadsHome";
+  return Array.isArray(A[key]) && A[key].indexOf(id)>=0;
+}
+/* the picture is a control: tap an appliance to cycle it
+   out → in the build → shed at AC start → out (shed only exists once
+   load-shed modules are in the build) */
+function tapAppliance(id){
+  var a = applianceById(id); if(!a) return;
+  var key = a.group==="kitchen" ? "loadsKitchen" : "loadsHome";
+  var arr = A[key]; if(!Array.isArray(arr)) arr = A[key] = [];
+  var i = arr.indexOf(id);
+  var shedActive = pieceOn("loadshed");
+  var shed = shedIds();
+  var isShed = shed.indexOf(id)>=0;
+  function unshed(id){
+    if(!Array.isArray(A.shedIds)) return;
+    var r = A.shedIds.filter(function(x){ return x!==id; });
+    if(r.length) A.shedIds = r; else delete A.shedIds;
+  }
+  if(i<0){ arr.push(id); unshed(id); }
+  else if(shedActive && !isShed){ A.shedIds = shed.concat([id]); }
+  else if(shedActive && isShed){
+    arr.splice(i,1);
+    var rest = shed.filter(function(x){ return x!==id; });
+    if(rest.length) A.shedIds = rest; else delete A.shedIds;
+  }
+  else { arr.splice(i,1); unshed(id); }
+  renderFlowSoft();
+}
 function loadPanelHTML(){
   if(!answered("acCount")) return '<div class="loadpanel"><div class="lp-rec" style="margin:0;padding:0;border:none">The AC answers in Part 1 come first — once they\'re in, this panel does the sizing math live.</div></div>';
   var lm = loadMath();
   var h = '<div class="loadpanel">'+
     '<div class="lp-row"><span>Running load</span><b>'+fmtW(lm.totalRun)+'</b></div>'+
-    '<div class="lp-row"><span>Peak — the AC starting</span><b>'+fmtW(lm.peak)+'</b></div>'+
-    '<div class="lp-rec">Recommended generator: <b>'+lm.rec+' kW</b>. The peak is what sets the size — starting the AC is the hardest second a generator ever faces. A smaller unit runs fine on a mild day and stalls the first time the AC kicks on with the house loaded.'+(lm.estimated ? ' (AC start estimated from tonnage — the nameplate LRA in Part 4 replaces the estimate with the real number.)' : '')+'</div>';
+    '<div class="lp-row"><span>Peak — the AC starting</span><b>'+fmtW(lm.peak)+'</b></div>';
+  var shedList = shedNames();
+  if(A.loadshed && A.loadshed!=="none" && shedList.length) h += '<div class="lp-row"><span>Shed at AC start</span><b>'+shedList.join(" · ")+'</b></div>';
+  h += '<div class="lp-rec">Recommended generator: <b>'+lm.rec+' kW</b>. The peak is what sets the size — starting the AC is the hardest second a generator ever faces. A smaller unit runs fine on a mild day and stalls the first time the AC kicks on with the house loaded.'+(lm.estimated ? ' (AC start estimated from tonnage — the nameplate LRA in Part 4 replaces the estimate with the real number.)' : '')+'</div>';
   if(A.genKw){
     var g = parseInt(A.genKw);
     if(g<lm.rec) h += '<div class="lp-rec lp-warn">The '+g+' kW picked is under this load — the biggest loads would be shed or left off. That\'s a smaller build than this house asked for.</div>';
     else if(g>lm.rec) h += '<div class="lp-rec">The '+g+' kW picked is a size over the math — headroom for future loads.</div>';
     else h += '<div class="lp-rec">The size picked matches the load math.</div>';
   }
+  h += '<div class="note" style="margin-top:9px"><b>Tip:</b> tap an appliance in the picture to take it out — or shed it at AC start once load-shed modules are in the build.</div>';
   return h+'</div>';
 }
 function brandBuildLine(br){
@@ -1021,6 +1231,18 @@ function renderDiagram(){
     var inFlow = mode==="potp" ? true : hard[id]==="dk";
     if(pieceVisible && inFlow) document.getElementById(t).classList.add("shown");
   });
+  /* appliance loads — each appears only once the load build has it selected */
+  var anyAppliance = false;
+  APPLIANCES.forEach(function(a){
+    var el = document.getElementById("ap-"+a.id); if(!el) return;
+    var on = loadApplianceOn(a.id);
+    el.classList.toggle("shown", on);
+    var shed = on && isShedAppliance(a.id);
+    el.classList.toggle("shed", shed);
+    el.classList.toggle("powered", on && !shed);
+    if(on) anyAppliance = true;
+  });
+  var busG = document.getElementById("apBusG"); if(busG) busG.classList.toggle("shown", anyAppliance);
   drawBattMods();
   /* status line */
   var stage = document.getElementById("stage");
@@ -1389,6 +1611,8 @@ function buildSpec(){
   L.push("• Peak with AC start: "+fmtW(lm.peak));
   L.push("• Recommended generator size: "+lm.rec+" kW");
   if(answered("genKw")) L.push("• Size in this build: "+A.genKw+" kW"+(parseInt(A.genKw)<lm.rec ? " — UNDER the recommended size" : ""));
+  var shedSpec = shedNames();
+  if(A.loadshed && A.loadshed!=="none" && shedSpec.length) L.push("• Shed when the AC starts: "+shedSpec.join(" · "));
   L.push("");
   L.push("PART 3 — THE BUILD");
   SUMMARY_IDS.slice(6).forEach(function(id){ if(answered(id)) L.push("• "+SUMMARY_NAMES[id]+": "+specFor(id)); });
@@ -1605,6 +1829,9 @@ document.querySelectorAll(".piece").forEach(function(el){
       if(s.piece===piece && !s.hard){ gotoStep(s.id); return; }
     }
   });
+});
+document.querySelectorAll(".appliance").forEach(function(el){
+  el.addEventListener("click", function(){ tapAppliance(el.dataset.appliance); });
 });
 
 /* ================= live co-drive session =================
