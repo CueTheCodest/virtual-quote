@@ -297,6 +297,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
     <code id="liveCode"></code>
     <input id="liveLink" type="text" readonly aria-label="Live session link">
     <button class="btn" id="liveCopy">Copy link</button>
+    <button class="btn" id="liveRejoin" hidden>Rejoin</button>
     <button class="btn" id="liveLeave">Leave</button>
     <span class="lnote" id="liveNote"></span>
   </div>
@@ -1880,15 +1881,21 @@ document.getElementById("camShot").addEventListener("click", capturePhoto);
 
 /* ---- guided measurement: one reading at a time, stamped with how it was
    taken; verdicts render on the rep screen only ---- */
+/* meas is a persistent build record once the module is used — it syncs to the
+   other screen and feeds the spec/summary. measOpen is local UI only: one
+   side closing the overlay never erases or resets the shared log. */
+var measOpen = false;
 var measDraft = null;
 function openMeas(){
-  meas = {spots:[{readings:{}}], cur:0, mi:0, done:false, placement:null};
-  measDraft = {};
-  queueState();
-  document.getElementById("measCover").hidden = false;
+  if(!meas){
+    meas = {spots:[{readings:{}}], cur:0, mi:0, done:false, placement:null};
+    queueState();
+  }
+  measDraft = {mi: meas.mi};
+  measOpen = true;
   renderMeas();
 }
-function closeMeas(){ meas = null; measDraft = null; document.getElementById("measCover").hidden = true; queueState(); }
+function closeMeas(){ measOpen = false; measDraft = null; renderMeas(); }
 function measSpot(){ return meas.spots[meas.cur]; }
 function readingPass(mid, r){
   if(!r) return null;
@@ -1910,9 +1917,12 @@ function measSpotText(sp, i){
 }
 function renderMeas(){
   var body = document.getElementById("measBody");
-  if(!meas){ body.innerHTML = ""; return; }
+  var cover = document.getElementById("measCover");
+  if(!meas){ body.innerHTML = ""; cover.hidden = true; measOpen = false; measDraft = null; return; }
+  cover.hidden = !measOpen;
+  if(!measOpen){ body.innerHTML = ""; return; }
   var iv = document.getElementById("measVal");
-  if(iv && measDraft && iv.value!=="") measDraft.v = iv.value;   /* keep typed number across re-renders */
+  if(iv && measDraft && iv.dataset.mi===String(meas.mi) && iv.value!=="") measDraft.v = iv.value;   /* keep typed number across re-renders — only within the same measurement */
   var cust = isCustomerView();
   var sp = measSpot();
   var h = '<div class="meas-sub">Guided measurement</div>'+
@@ -1929,8 +1939,12 @@ function renderMeas(){
     if(m.opts){
       h += '<div class="meas-opts">'+m.opts.map(function(o){ return '<button data-v="'+o+'" class="'+(measDraft.v===o?"active":"")+'">'+o+'</button>'; }).join("")+"</div>";
     } else {
-      h += '<div class="meas-num"><input id="measVal" type="number" inputmode="decimal" step="any" placeholder="e.g. 24"><span class="unit">'+m.unit+'</span></div>';
+      h += '<div class="meas-num"><input id="measVal" data-mi="'+meas.mi+'" type="number" inputmode="decimal" step="any" placeholder="e.g. 24"><span class="unit">'+m.unit+'</span></div>';
     }
+    /* readings already saved on this spot — visible live on both screens,
+       stamped with how each was taken; verdicts stay rep-only below */
+    var taken = MEAS_LIST.slice(0, meas.mi).map(function(mm){ var r = sp.readings[mm.id]; return r ? '<div class="mv-row"><span>'+mm.short+'</span><span class="mv-val">'+r.v+(mm.unit||"")+'</span><span class="mv-info">'+measStamp(r)+'</span></div>' : null; }).filter(Boolean);
+    if(taken.length) h += '<div class="meas-verdicts" style="margin:12px 0 0">'+taken.join("")+'</div>';
     h += '<div class="meas-methods">'+["phone","tape","photo"].map(function(k){ return '<button data-m="'+k+'" class="'+(measDraft.m===k?"active":"")+'">'+METHOD_LABEL[k]+'</button>'; }).join("")+"</div>"+
       '<div class="meas-photo"><label class="btn" style="padding:7px 12px;font-size:13px">Attach a photo<input type="file" id="measPhoto" accept="image/*" hidden></label> <span id="measPhotoNote">'+(measDraft.p?"photo attached":"")+'</span></div>'+
       '<div class="qnav" style="margin-top:14px"><button class="btn" id="measCancel">Cancel</button><span class="spacer"></span><button class="btn primary" id="measSave">Save reading →</button></div>'+
@@ -1956,7 +1970,7 @@ function renderMeas(){
     h += '</div>';
   }
   body.innerHTML = h;
-  var iv2 = document.getElementById("measVal"); if(iv2 && measDraft.v) iv2.value = measDraft.v;
+  var iv2 = document.getElementById("measVal"); if(iv2 && measDraft.v!==undefined && measDraft.v!=="") iv2.value = measDraft.v;
   /* wiring */
   var mc = document.getElementById("measCancel") || document.getElementById("measClose") || document.getElementById("measClose2");
   if(mc) mc.addEventListener("click", closeMeas);
@@ -1993,11 +2007,11 @@ function renderMeas(){
     if(mm.opts ? !val : !(val>=0)){ if(warn){ warn.style.display=""; warn.textContent="Enter the reading first — a number"+(mm.unit?" in "+mm.unit:"")+"."; } return; }
     if(!measDraft.m){ if(warn){ warn.style.display=""; warn.textContent="Pick how it was measured — the stamp travels with the number."; } return; }
     measSpot().readings[mm.id] = {v: mm.opts ? val : val, m: measDraft.m, p: measDraft.p || null};
-    meas.mi++; measDraft = {};
+    meas.mi++; measDraft = {mi: meas.mi};
     queueState(); renderMeas();
   });
   var mn = document.getElementById("measNext");
-  if(mn) mn.addEventListener("click", function(){ meas.spots.push({readings:{}}); meas.cur++; meas.mi = 0; measDraft = {}; queueState(); renderMeas(); });
+  if(mn) mn.addEventListener("click", function(){ meas.spots.push({readings:{}}); meas.cur++; meas.mi = 0; measDraft = {mi:0}; queueState(); renderMeas(); });
   var md = document.getElementById("measDone");
   if(md) md.addEventListener("click", function(){ meas.done = true; queueState(); renderMeas(); });
   var mph = document.getElementById("measPass");
@@ -2260,7 +2274,7 @@ document.getElementById("outageBtn").addEventListener("click", function(){
 });
 function resetAll(){
   A = {}; hard = {}; cur = 0; finished = false; cameFromPotp = false; carriedGaps = [];
-  skipped = {}; inHome = false; photos = {}; meas = null; measDraft = null;
+  skipped = {}; inHome = false; photos = {}; meas = null; measDraft = null; measOpen = false;
   document.getElementById("measCover").hidden = true;
   outage = false;
   document.getElementById("stage").classList.remove("outage");
@@ -2349,6 +2363,7 @@ function showLiveBar(role, code){
     ? "Send this link — whoever opens it builds on this same screen, live."
     : "You’re on the rep’s live build — every answer shows up here as it’s given.";
   var lb = document.getElementById("liveBtn"); if(lb) lb.style.display = "none";
+  document.getElementById("liveRejoin").hidden = true;
 }
 function joinCoverError(){
   var jc = document.getElementById("joinCover"); if(!jc || jc.hidden) return;
@@ -2358,6 +2373,7 @@ function joinCoverError(){
 }
 function connectLive(code, role){
   LS.code = code; LS.role = role; LS.left = false;
+  if(role==="rep"){ try{ localStorage.setItem("bldLastSession", code); }catch(e){} }
   showLiveBar(role, code);
   var proto = location.protocol==="https:" ? "wss:" : "ws:";
   var ws = new WebSocket(proto+"//"+location.host+"/api/ws?code="+encodeURIComponent(code));
@@ -2419,8 +2435,14 @@ document.getElementById("liveLeave").addEventListener("click", function(){
   clearTimeout(LS.timer);
   if(LS.ws) try{ LS.ws.close(); }catch(e){}
   LS.ws = null; LS.code = null; LS.role = null;
+  try{ localStorage.removeItem("bldLastSession"); }catch(e){}
   document.getElementById("liveBar").hidden = true;
   var lb = document.getElementById("liveBtn"); if(lb) lb.style.display = "";
+  document.getElementById("liveRejoin").hidden = true;
+});
+document.getElementById("liveRejoin").addEventListener("click", function(){
+  var c = document.getElementById("liveCode").textContent;
+  if(c) connectLive(c, "rep");
 });
 
 /* ================= init — bone dry ================= */
@@ -2432,6 +2454,17 @@ if(LS.pendingCode){
   setTimeout(function(){ if(!LS.gotSnapshot) joinCoverError(); }, 10000);
 } else {
   document.getElementById("joinCover").hidden = true;
+  /* a rep who hosted before gets their code back — one tap rejoins the
+     same room instead of landing solo with the session unreachable */
+  var last = null; try{ last = localStorage.getItem("bldLastSession"); }catch(e){}
+  if(last){
+    document.getElementById("liveBar").hidden = false;
+    document.getElementById("liveLabel").textContent = "Last session";
+    document.getElementById("liveCode").textContent = last;
+    document.getElementById("liveLink").value = liveLink(last);
+    document.getElementById("liveNote").textContent = "Your last live build is still saved — rejoin to pick it up, or start fresh below.";
+    document.getElementById("liveRejoin").hidden = false;
+  }
 }
 </script>
 </body>
