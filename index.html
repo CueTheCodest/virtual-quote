@@ -1180,7 +1180,14 @@ function currentGaps(){
   if(A.acTon==="dk") g.unshift("acTon");
   return g;
 }
-function gapLabel(id){ return id==="acTon" ? "AC tonnage (nameplate)" : HARD_LABELS[id]; }
+function gapLabel(id){
+  if(id==="acTon") return "AC tonnage (nameplate)";
+  if(isCustomerView() && CUSTOMER_GAP_LABELS[id]) return CUSTOMER_GAP_LABELS[id];
+  return HARD_LABELS[id];
+}
+/* plain-language labels for the joined (customer) screen — the technical
+   hard-question titles never render there, in either mode */
+var CUSTOMER_GAP_LABELS = {lra:"Electrical check — AC starting power", nec:"Electrical check — home load calculation", gasbtu:"Gas supply check — meter capacity", gasline:"Gas supply check — line size & pressure", spaces:"Electrical check — panel space", meterpanel:"Placement check — meter to panel", flood:"Placement check — flood zone & elevation", clearance:"Placement check — measured clearances"};
 
 /* ================= battery SVG ================= */
 function drawBattMods(){
@@ -1258,6 +1265,15 @@ function renderDiagram(){
     var inFlow = mode==="potp" ? true : hard[id]==="dk";
     if(pieceVisible && inFlow) document.getElementById(t).classList.add("shown");
   });
+  /* on the customer screen the info-needed tags carry plain labels only —
+     the technical hard-question names never render there */
+  if(isCustomerView()){
+    var CUST_TAG = {"tag-lra":"⚠ TO CONFIRM","tag-nec":"⚠ ELECTRICAL CHECK","tag-gas":"⚠ GAS SUPPLY CHECK","tag-panel":"⚠ ELECTRICAL CHECK","tag-site":"⚠ PLACEMENT CHECK"};
+    Object.keys(CUST_TAG).forEach(function(tid){
+      var tx = document.getElementById(tid); if(!tx) return;
+      var txt = tx.querySelector("text"); if(txt) txt.textContent = CUST_TAG[tid];
+    });
+  }
   /* appliance loads — each appears once the load build has it selected;
      "out" appliances stay as dim ghosts so they can be tapped back in */
   var genOn = pieceOn("generator"), battOn = pieceOn("battery");
@@ -1387,6 +1403,22 @@ function renderFlow(){
   if(finished){ renderFinish(card); return; }
   if(cur >= list.length) cur = list.length-1;
   var s = list[cur];
+  /* hard questions are rep-view only — the customer sees a placeholder
+     while the shared cursor sits on one; the rep drives past it */
+  if(isCustomerView() && s.hard){
+    card.innerHTML =
+      '<div class="partline"><span class="partchip p3">Part 4 · Details to confirm</span>'+
+      '<span class="stepcount">Question '+(cur+1)+' of '+list.length+'</span></div>'+
+      '<div class="prog"><i style="width:'+Math.round((cur)/list.length*100)+'%"></i></div>'+
+      '<p class="qtext">Your rep is on the technical details.</p>'+
+      '<p class="qhelp">This part stays on the rep\'s screen — the picture and the still-needed list update live as they confirm things. Anything you can answer yourself is fair game on your screen.</p>'+
+      '<div class="note"><b>Live session '+LS.code+'</b> — both screens show the same build.</div>'+
+      '<div class="qnav"><button class="btn" id="qBack" '+(cur===0?"disabled":"")+'>← Back</button><span class="spacer"></span>'+
+      '<button class="btn primary" id="qNext" '+(answered(s.id)?"":"disabled")+'>'+(cur===list.length-1 ? "Finish →" : "Next →")+'</button></div>';
+    card.querySelector("#qBack").addEventListener("click", function(){ if(cur>0){ cur--; renderFlow(); } });
+    card.querySelector("#qNext").addEventListener("click", function(){ if(!answered(s.id)) return; advance(); });
+    return;
+  }
   var q = s.q, help = s.help;
   if(mode==="potp" && POTP_EDITS[s.id]){ q = POTP_EDITS[s.id].q || q; help = POTP_EDITS[s.id].help || help; }
   if(s.id==="gasbtu" && A.fuel==="lp"){
@@ -1650,9 +1682,9 @@ function buildSpec(){
     A.brands.forEach(function(br){ L.push("• "+br+": "+brandBuildLine(br)); });
   }
   L.push("");
-  L.push("PART 4 — HARD QUESTIONS");
+  L.push(isCustomerView() ? "PART 4 — DETAILS TO CONFIRM" : "PART 4 — HARD QUESTIONS");
   Object.keys(HARD_LABELS).forEach(function(id){
-    if(hard[id]!==undefined) L.push("• "+HARD_LABELS[id]+": "+(hard[id]==="dk" ? "TO CONFIRM ON SITE" : hard[id]));
+    if(hard[id]!==undefined) L.push("• "+gapLabel(id)+": "+(hard[id]==="dk" ? "TO CONFIRM ON SITE" : hard[id]));
   });
   var gaps = currentGaps();
   if(gaps.length){
@@ -1878,6 +1910,9 @@ var LS = {ws:null, code:null, role:null, applying:false, timer:null, myId:"", le
   LS.myId = "c"+Math.random().toString(36).slice(2)+Date.now().toString(36);
   if(m) LS.pendingCode = m[1].toUpperCase();
 })();
+/* joined customer screens see plain-language labels only; the rep host and
+   every solo visit are the rep view */
+function isCustomerView(){ return LS.code!==null && LS.role==="customer"; }
 function sessionState(){
   return {A:A, hard:hard, mode:mode, cur:cur, finished:finished, outage:outage, cameFromPotp:cameFromPotp, carriedGaps:carriedGaps};
 }
