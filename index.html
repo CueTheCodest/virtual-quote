@@ -383,15 +383,32 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <text x="173" y="482" text-anchor="middle" font-size="12" font-weight="700" fill="#47603a">FUEL</text>
         </g>
 
-        <!-- PAD + GENERATOR -->
+        <!-- PAD / BASE + GENERATOR — base follows flood + siting answers:
+             ground pad, elevated stand, or cantilever wall mount -->
         <g class="piece" data-piece="pad" id="svg-pad">
-          <rect class="halo" x="270" y="444" width="222" height="32" rx="8" fill="none" stroke="#e8930c" stroke-width="3"/>
-          <rect class="body" x="278" y="452" width="206" height="17" rx="5" fill="#aeb9c6" stroke="#7c8a9c" stroke-width="2"/>
-          <path d="M292 460 h180" stroke="#8fa0b3" stroke-width="2" stroke-dasharray="10 8"/>
+          <rect class="halo" id="baseHalo" x="270" y="444" width="222" height="32" rx="8" fill="none" stroke="#e8930c" stroke-width="3"/>
+          <g id="basePadV">
+            <rect class="body" x="278" y="452" width="206" height="17" rx="5" fill="#aeb9c6" stroke="#7c8a9c" stroke-width="2"/>
+            <path d="M292 460 h180" stroke="#8fa0b3" stroke-width="2" stroke-dasharray="10 8"/>
+          </g>
+          <g id="baseStandV" style="display:none">
+            <rect x="300" y="393" width="170" height="9" rx="4" fill="#8a97a8" stroke="#5b6b82" stroke-width="2"/>
+            <rect x="314" y="402" width="9" height="65" fill="#aeb9c6" stroke="#7c8a9c" stroke-width="2"/>
+            <rect x="442" y="402" width="9" height="65" fill="#aeb9c6" stroke="#7c8a9c" stroke-width="2"/>
+            <rect x="304" y="463" width="28" height="9" rx="3" fill="#7c8a9c" stroke="#5b6b82" stroke-width="2"/>
+            <rect x="434" y="463" width="28" height="9" rx="3" fill="#7c8a9c" stroke="#5b6b82" stroke-width="2"/>
+          </g>
+          <g id="baseWallV" style="display:none">
+            <rect x="588" y="388" width="10" height="52" fill="#5b6b82"/>
+            <rect x="552" y="396" width="42" height="9" rx="3" fill="#8a97a8" stroke="#5b6b82" stroke-width="2"/>
+            <path d="M590 440 L566 408" stroke="#7c8a9c" stroke-width="7" stroke-linecap="round"/>
+            <path d="M597 394 h-7 M597 418 h-7" stroke="#5b6b82" stroke-width="3"/>
+          </g>
         </g>
         <g class="piece" data-piece="generator" id="svg-generator">
+          <g id="genRig">
           <rect class="halo" x="286" y="336" width="198" height="120" rx="16" fill="none" stroke="#e8930c" stroke-width="3"/>
-          <ellipse cx="385" cy="452" rx="92" ry="7" fill="#000" opacity=".12"/>
+          <ellipse id="genShadow" cx="385" cy="452" rx="92" ry="7" fill="#000" opacity=".12"/>
           <rect class="body" x="296" y="346" width="178" height="102" rx="12" fill="url(#genGrad)" stroke="#33465e" stroke-width="3"/>
           <rect x="296" y="346" width="178" height="27" rx="12" fill="#33465e"/>
           <text id="genBrand" x="385" y="364" text-anchor="middle" font-size="12.5" font-weight="800" fill="#ffd88a">GENERATOR</text>
@@ -405,6 +422,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
             <text x="371" y="436" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">⚡ POWERBOOST</text>
           </g>
           <text id="genLabel" x="385" y="482" text-anchor="middle" font-size="13" font-weight="800" fill="#47603a">24 kW</text>
+          </g>
         </g>
         <!-- monitoring wifi -->
         <g class="piece" data-piece="monitoring" id="svg-monitoring">
@@ -764,7 +782,7 @@ var WHY = {
   ats:"Without an automatic transfer switch there is <b>no automatic system</b> — someone has to be there to switch it over by hand, in the dark, in the weather. This is the piece that makes the generator a system instead of a machine in the yard.",
   battery:"The battery is what makes the system <b>quiet at 2 AM</b>. Overnight, the generator can rest while the battery carries the essentials. It also covers the seconds before the generator starts, so clocks, Wi-Fi, and medical equipment <b>never blink</b>.",
   inverter:"A battery can't plug straight into a house — the inverter is the translator and the traffic cop. A <b>hybrid</b> inverter also leaves the door open for <b>solar panels later</b> without replacing this piece.",
-  pad:"Generators vibrate and settle. On dirt or pavers they sink, tilt, and stress every connection. The pad is cheap insurance that the install still looks — and runs — <b>level in year ten</b>, not just week one.",
+  pad:"Generators vibrate and settle. On dirt or pavers they sink, tilt, and stress every connection. The base is cheap insurance that the install still looks — and runs — <b>level in year ten</b>, not just week one. And it isn't fixed: a flood-zone answer can raise it onto a stand, or mount it on the house wall when there's no room away — that's real scope, decided by the map and the lot.",
   fuel:"An undersized gas line is the #1 hidden cut in cheap quotes: the generator starts fine, then <b>starves and stumbles under full load</b>. Tank size is runtime — a 500-gallon propane tank runs a typical home's generator for <b>roughly a week or more</b> of outage.",
   panel:"Older and full panels are the most common surprise mid-install. Doing the panel work <b>in the build, up front</b> means no change orders, no delays, and no breakers doubled up to make room.",
   loadshed:"Starting motors is the hardest moment for any generator. Load-shed modules manage those moments automatically, so a <b>right-sized generator covers loads that would otherwise force the next size up</b>.",
@@ -1012,10 +1030,10 @@ var STEPS = [
   q:"What size generator?",
   help:"Size isn't a preference — it comes out of the load built in Parts 1 and 2. The screen does that math below and marks its recommendation. Pick under it and loads get left behind; pick over it and you're buying headroom.",
   type:"genkw"},
- {id:"pad", part:3, piece:"pad", st:"ServiceTitan intake · Pad / placement prep",
-  q:"What does the generator sit on?",
-  help:"A level, code-height concrete foundation keeps the unit stable, dry, and off the ground for its whole service life.",
-  type:"chips", opts:[{v:"concrete",l:"New concrete pad"},{v:"existing",l:"Pad already there",s:"Existing pad or gravel base"}]},
+ {id:"pad", part:3, piece:"pad", st:"ServiceTitan intake · Generator base / siting",
+  q:"Where does the generator sit — and on what?",
+  help:"Siting decides the base. Flood-zone answers in Part 4 can raise it onto a stand or mount it on the house wall — the picture updates the moment they're confirmed, and the base is real install scope.",
+  type:"base"},
  {id:"fuel", part:3, piece:"fuel", st:"ServiceTitan intake · Fuel source / tank",
   q:"What fuel runs the generator?",
   help:"This piece decides how many days the system can run, not just whether it starts. Propane is stored on site; natural gas is fed by the utility.",
@@ -1121,6 +1139,7 @@ function answered(id){
   if(id==="fuel") return !!A.fuel;
   if(id==="service") return !!A.serviceAmps && !!A.panelWork;
   if(id==="battery") return !!A.battType;
+  if(id==="pad") return !!(A.pad && A.sit);
   return A[id] !== undefined && A[id] !== null && A[id] !== "";
 }
 function isKnown(id){ return answered(id) && hard[id] !== "dk" && A[id] !== "dk"; }
@@ -1153,7 +1172,12 @@ function specFor(id){
     case "loadsKitchen": case "loadsHome": return loadSpec(id);
     case "genBrand": return (A.brands && A.brands.length) ? A.brands.join(" + ") : "";
     case "genKw": return A.genKw? A.genKw+" kW":"";
-    case "pad": return A.pad==="concrete"?"Concrete pad":"Existing pad";
+    case "pad":
+      var bs = baseState();
+      var siting = A.sit==="against" ? "against the home" : "away from home";
+      if(bs==="stand") return "Elevated stand — flood zone ("+siting+")";
+      if(bs==="wall") return "Cantilever wall mount — flood zone, tight siting";
+      return "Ground pad — "+(A.pad==="concrete"?"new concrete":"existing")+" · "+siting;
     case "fuel": return A.fuel==="lp" ? (A.tank||"500")+" gal LP · "+(A.tankLoc||"Above ground") : "Natural gas";
     case "ats": return (A.ats||"").replace(" whole-home","");
     case "service": return (A.serviceAmps||"")+" · "+(A.panelWork==="upgrade"?"Panel upgrade":A.panelWork==="subpanel"?"Subpanel":A.panelWork==="unknown"?"Scope unknown":"No panel work");
@@ -1167,6 +1191,15 @@ function specFor(id){
   /* hard questions */
   if(hard[id]!==undefined) return hard[id]==="dk" ? "To confirm" : hard[id];
   return "";
+}
+
+/* the base the generator sits on — driven by the flood-zone answer (Part 4)
+   and the siting answer (pad step). Three states: ground pad, elevated
+   stand, cantilever wall mount. */
+function baseState(){
+  var f = hard.flood;
+  if(f!=="Zone AE" && f!=="Zone VE / coastal") return "pad";
+  return A.sit==="against" ? "wall" : "stand";
 }
 
 /* ================= gaps ================= */
@@ -1250,7 +1283,25 @@ function renderDiagram(){
   document.getElementById("svg-panel").classList.toggle("partial", mode==="potp" && pieceOn("panel"));
   document.getElementById("svg-generator").classList.toggle("partial", mode==="potp" && pieceOn("generator") && hard.nec!=="dk" && hard.nec===undefined);
   /* flows */
-  document.getElementById("flowGen").classList.toggle("off", !(pieceOn("generator") && pieceOn("ats")));
+  /* generator base — ground pad / elevated stand / cantilever wall mount,
+     driven by the flood answer and the siting answer; only exists once the
+     base step is answered (prompt first, picture second) */
+  var bs = pieceOn("pad") ? baseState() : "pad";
+  document.getElementById("basePadV").style.display = bs==="pad" ? "" : "none";
+  document.getElementById("baseStandV").style.display = bs==="stand" ? "" : "none";
+  document.getElementById("baseWallV").style.display = bs==="wall" ? "" : "none";
+  document.getElementById("baseHalo").style.display = bs==="wall" ? "none" : "";
+  var rig = document.getElementById("genRig");
+  if(rig) rig.setAttribute("transform", bs==="stand" ? "translate(0,-52)" : bs==="wall" ? "translate(110,-46)" : "");
+  var gsh = document.getElementById("genShadow");
+  if(gsh){ gsh.style.display = bs==="wall" ? "none" : ""; gsh.setAttribute("transform", bs==="stand" ? "translate(0,52)" : ""); }
+  document.getElementById("gasLine").setAttribute("d",
+    bs==="stand" ? "M252 424 C 262 424, 268 388, 290 364" :
+    bs==="wall"  ? "M252 424 C 310 430, 368 398, 402 358" :
+                   "M252 424 C 262 424, 268 420, 288 414");
+  if(bs==="stand") document.getElementById("flowGen").setAttribute("d","M486 344 H 600");
+  else document.getElementById("flowGen").setAttribute("d","M486 396 H 600");
+  document.getElementById("flowGen").classList.toggle("off", !(pieceOn("generator") && pieceOn("ats") && bs!=="wall"));
   document.getElementById("flowBatt").classList.toggle("off", !(pieceOn("battery") && pieceOn("inverter")));
   document.getElementById("atsLight").setAttribute("fill", outage ? "#e8930c" : "#35d99a");
   /* info-needed tags */
@@ -1301,7 +1352,7 @@ function renderDiagram(){
 
 /* ================= summary ================= */
 var SUMMARY_IDS = ["acCount","acTon","acTon2","acBackup","loadsKitchen","loadsHome","genBrand","genKw","pad","fuel","ats","service","battery","loadshed","surge","monitoring","cold","permit"];
-var SUMMARY_NAMES = {acCount:"AC systems",acTon:"Main AC tonnage",acTon2:"Second AC tonnage",acBackup:"AC coverage",loadsKitchen:"Kitchen & laundry load",loadsHome:"Home systems load",genBrand:"Generator brand",genKw:"Generator",pad:"Pad",fuel:"Fuel",ats:"Transfer switch",service:"Panel",battery:"Battery",loadshed:"Load-shed modules",surge:"Surge protection",monitoring:"Monitoring",cold:"Cold weather kit",permit:"Permit & inspection"};
+var SUMMARY_NAMES = {acCount:"AC systems",acTon:"Main AC tonnage",acTon2:"Second AC tonnage",acBackup:"AC coverage",loadsKitchen:"Kitchen & laundry load",loadsHome:"Home systems load",genBrand:"Generator brand",genKw:"Generator",pad:"Generator base",fuel:"Fuel",ats:"Transfer switch",service:"Panel",battery:"Battery",loadshed:"Load-shed modules",surge:"Surge protection",monitoring:"Monitoring",cold:"Cold weather kit",permit:"Permit & inspection"};
 var PIECE_OF_STEP = {acCount:"ac",acTon:"ac",acTon2:"ac",acBackup:"ac",loadsKitchen:"load",loadsHome:"load",genBrand:"generator",genKw:"generator",pad:"pad",fuel:"fuel",ats:"ats",service:"panel",battery:"battery",loadshed:"loadshed",surge:"surge",monitoring:"monitoring",cold:"cold",permit:"permit"};
 
 function renderSummary(){
@@ -1576,6 +1627,18 @@ function buildQuestionBody(s, box){
       box.insertAdjacentHTML("beforeend", '<div class="note"><b>Natural gas</b> means no tank and no refills — but the build still lives or dies on meter capacity and line size. Those are Part 4 questions, and they\'re the ones phone quotes skip.</div>');
     }
     if(!A.tank && A.fuel==="lp"){ A.tank = "500"; A.tankLoc = "Above ground"; }
+    return;
+  }
+  if(s.id==="pad"){
+    var b1 = document.createElement("div");
+    b1.innerHTML = segHTML("Where can it sit?", ["Away from the home","Against the home"], A.sit==="against"?"Against the home":A.sit==="away"?"Away from the home":null);
+    box.appendChild(b1);
+    wireSeg(b1, function(v){ A.sit = v==="Against the home" ? "against" : "away"; afterAnswer(s); renderFlowSoft(s); });
+    var b2 = document.createElement("div");
+    b2.innerHTML = segHTML("Foundation", ["New concrete pad","Existing pad / gravel"], A.pad==="concrete"?"New concrete pad":A.pad==="existing"?"Existing pad / gravel":null);
+    box.appendChild(b2);
+    wireSeg(b2, function(v){ A.pad = v==="New concrete pad" ? "concrete" : "existing"; afterAnswer(s); renderFlowSoft(s); });
+    box.insertAdjacentHTML("beforeend", '<div class="note">The flood-zone answer in Part 4 can change this base — a raised stand out in the open, or a cantilever mount on the house wall when there is no room away. The picture updates the moment they are confirmed.</div>');
     return;
   }
   if(s.id==="service"){
