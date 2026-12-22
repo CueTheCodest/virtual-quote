@@ -1434,11 +1434,19 @@ function renderGapCard(gaps){
     card.style.display = "";
     card.className = "card gapcard";
     card.innerHTML = "<h2>Still needed for an accurate number</h2><p class='sub'>This is what the picture is missing. Every item here is a reason a phone price would be a guess.</p>"+
-      '<ul class="gaps">'+gaps.map(function(id){ return '<li><span class="warn">⚠</span><span>'+gapLabel(id)+'</span><span class="todo">'+gapTodo(id,"Needed")+'</span></li>'; }).join("")+"</ul>"+
-      '<button class="btn primary" id="bookVirtual" style="width:100%;margin-top:14px">Book the virtual — keep going on this screen</button>'+
-      '<p class="note" style="margin-top:10px">The virtual appointment picks up <b>right here</b> — same screen, same build. These gaps become the agenda; nothing starts over.</p>';
+      '<ul class="gaps">'+gaps.map(function(id){ return '<li><span class="warn">⚠</span><span>'+gapLabel(id)+'</span><span class="todo">'+gapTodo(id,"Needed")+'</span></li>'; }).join("")+"</ul>";
+    if(!isCustomerView()){
+      /* the rep's two doors live at the wall — the customer screen
+         never shows either control */
+      card.innerHTML += '<div class="qnav" style="margin-top:14px"><button class="btn'+(inHome?" primary":"")+'" id="gapInHome">'+(inHome?"✓ In-home visit marked":"Schedule an in-home now")+'</button>'+
+        '<span class="spacer"></span><button class="btn primary" id="bookVirtual">Turn this call into a virtual quote now →</button></div>'+
+        (inHome ? '<p class="note"><b>In-home visit marked.</b> The build and the still-needed list carry into the summary as the booking handoff — what the visit still has to confirm.</p>' : '')+
+        '<p class="note" style="margin-top:10px">The virtual appointment picks up <b>right here</b> — same screen, same build. These gaps become the agenda; nothing starts over.</p>';
+    }
     var bv = document.getElementById("bookVirtual");
     if(bv) bv.addEventListener("click", switchToVirtual);
+    var gi = document.getElementById("gapInHome");
+    if(gi) gi.addEventListener("click", function(){ inHome = !inHome; queueState(); renderSummary(); });
   } else if(cameFromPotp || gaps.length){
     card.style.display = "";
     card.className = "card agendacard";
