@@ -255,6 +255,8 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
 .meas-opts button{border:2px solid var(--line);background:var(--surface2);color:var(--ink);border-radius:11px;padding:10px 12px;font-weight:700;font-size:14px;text-align:left}
 .meas-opts button.active{border-color:var(--amber);background:var(--amber-bg)}
 .meas-num{display:flex;gap:8px;margin-top:12px;align-items:center}
+.nm-input{width:100%;min-height:50px;border:2px solid var(--line);border-radius:12px;background:var(--surface2);color:var(--ink);font:inherit;font-size:17px;font-weight:700;padding:10px 14px;margin-top:16px;text-align:center}
+.livebar .lname{white-space:nowrap}
 .ziprow{display:flex;gap:8px;margin-top:6px}
 .ziprow input{flex:1;min-height:48px;border:2px solid var(--line);border-radius:12px;background:var(--surface2);color:var(--ink);font:inherit;font-size:17px;font-weight:700;padding:9px 14px;letter-spacing:.08em}
 .meas-num input{flex:1;min-height:46px;border:2px solid var(--line);border-radius:11px;background:var(--surface2);color:var(--ink);font:inherit;font-size:16px;font-weight:700;padding:9px 12px}
@@ -300,6 +302,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
     <span class="live-dot"></span>
     <b id="liveLabel">Live session</b>
     <code id="liveCode"></code>
+    <button class="btn lname" id="liveName" hidden></button>
     <input id="liveLink" type="text" readonly aria-label="Live session link">
     <button class="btn" id="liveCopy">Copy link</button>
     <button class="btn" id="liveRejoin" hidden>Rejoin</button>
@@ -811,6 +814,19 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
   </div>
 </div>
 
+<div class="joincover" id="nameCover" hidden>
+  <div class="jc-card">
+    <div class="jc-title" id="nmTitle">Your name</div>
+    <div class="jc-note" id="nmNote">So your rep knows who's on the build.</div>
+    <input id="nmInput" class="nm-input" type="text" autocomplete="name" maxlength="60" placeholder="e.g. Jane Smith">
+    <div class="qnav" style="margin-top:16px">
+      <button class="btn" id="nmAlt">Skip</button>
+      <span class="spacer"></span>
+      <button class="btn primary" id="nmGo">Continue</button>
+    </div>
+  </div>
+</div>
+
 <section id="printSheet" aria-label="Printable build summary">
   <div class="sheet-tools">
     <button class="btn" id="sheetBack">← Back to the build</button>
@@ -1173,6 +1189,7 @@ var hard = {};     // hard-question answers: value or "dk"
 var mode = "rehash";
 var cur = 0, outage = false, finished = false, cameFromPotp = false;
 var carriedGaps = [];   // gap labels carried from a POTP session into the virtual
+var custName = "";      // the customer's name — shared session state
 var skipped = {};       // rep-skipped questions — still open items, never dropped
 var inHome = false;     // rep marked the outcome as an in-home booking
 var photos = {};        // stepId -> [dataURL...] camera-assist photos, synced live
@@ -1508,6 +1525,7 @@ function renderSummary(){
   renderGapCard(gaps);
   renderPrintSheet();
   paintName();
+  updateNameGate();
 }
 
 /* skipped items read "Skipped" on the rep screen; the customer screen
@@ -2084,6 +2102,7 @@ function buildSpec(){
   L.push(isCustomerView() ? "VIRTUAL QUOTE — home backup build · no prices" : "BUILD-OUT SPEC — no prices, scope only");
   L.push("Mode: "+(mode==="potp" ? "Price over the phone (stopped at the information wall)" : cameFromPotp ? "Virtual appointment (continued from POTP call)" : (isCustomerView() ? "Rehash / virtual appointment" : "Rehash build-out / virtual appointment")));
   if(inHome) L.push("Outcome: in-home visit booked — the STILL NEEDED list is what the visit confirms.");
+  var cnl = customerNameLine(); if(cnl) L.push(cnl);
   if(answered("zip")) L.push("• Service branch: "+specFor("zip"));
   L.push("");
   L.push("PART 1 — THE AC");
@@ -2185,6 +2204,8 @@ function renderPrintSheet(){
   var h = '<h1>'+(isCustomerView() ? "Virtual Quote — your home backup build" : "Home backup build — summary")+'</h1>'+
     '<p class="sh-meta">'+dateStr+' · Built question by question from the homeowner\'s answers · <b>No prices</b> — an exact quote follows verification of anything marked still needed.</p>';
   if(inHome) h += '<p class="sh-p"><b>Outcome:</b> in-home visit booked — items under "Still needed" are what the visit has to confirm.</p>';
+  var cnl2 = customerNameLine();
+  if(cnl2) h += '<p class="sh-p"><b>Customer:</b> '+cnl2.slice(10).replace(/&/g,"&amp;").replace(/</g,"&lt;")+'</p>';
   h += '<h2>The build</h2>';
   var any = SUMMARY_IDS.some(function(id){ return answered(id); });
   if(any){
@@ -2233,6 +2254,7 @@ function buildEmailText(){
   L.push("YOUR HOME BACKUP BUILD — SUMMARY");
   L.push(new Date().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"}));
   L.push("No prices — the exact quote follows verification of the still-needed items below.");
+  var cnl3 = customerNameLine(); if(cnl3) L.push(cnl3);
   L.push("");
   L.push("THE BUILD");
   ["zip"].concat(SUMMARY_IDS).forEach(function(id){
@@ -2329,6 +2351,8 @@ document.getElementById("outageBtn").addEventListener("click", function(){
 function resetAll(){
   A = {}; hard = {}; cur = 0; finished = false; cameFromPotp = false; carriedGaps = [];
   skipped = {}; inHome = false; photos = {}; meas = null; measDraft = null; measOpen = false;
+  custName = ""; nameEditOpen = false;
+  document.getElementById("nameCover").hidden = true;
   document.getElementById("measCover").hidden = true;
   outage = false;
   document.getElementById("stage").classList.remove("outage");
@@ -2384,7 +2408,8 @@ var VIEW_TEXT = {
 function paintName(){
   var cust = isCustomerView();
   var v = cust ? "cust" : "rep";
-  document.title = cust ? "Virtual Quote — Home Backup, Live with Your Rep" : "Build-Out — Home Backup System Builder";
+  document.title = cust ? "Virtual Quote — Home Backup, Live with Your Rep"
+    : (LS.code && custName ? "Build-Out — "+custName : "Build-Out — Home Backup System Builder");
   var b = document.getElementById("brandName");
   if(b){
     var zb = answered("zip") ? branchFor(A.zip) : null;
@@ -2397,10 +2422,76 @@ function paintName(){
   var seg = document.querySelector(".modeseg"); if(seg) seg.setAttribute("aria-label", cust ? "Mode" : "Build-out mode");
   var mr = document.getElementById("modeRehash");
   if(mr) mr.innerHTML = (cust ? "Rehash" : "Rehash build-out")+"<small>Full questionnaire · builds the accurate quote · runs the virtual appointment</small>";
+  var ln = document.getElementById("liveName");
+  if(ln){
+    ln.hidden = !LS.code;
+    if(LS.code) ln.textContent = cust ? (custName || "Add your name") : "With: "+(custName || "name not entered");
+  }
   paintMode();
 }
+
+/* ---------- customer name at join ----------
+   One plain field before the questions on a joined customer screen;
+   shared state so the rep sees it in the session bar and both screens
+   carry it into the summary and spec. Skippable — the rep side then
+   reads "name not entered" until a name is set either way. */
+var nameEditOpen = false;   // the card is open for editing, not the gate
+function nameSkip(){
+  try{ return !!(LS.code && localStorage.getItem("bldNameSkip")===LS.code); }catch(e){ return false; }
+}
+function nameSkippedSet(){ try{ if(LS.code) localStorage.setItem("bldNameSkip", LS.code); }catch(e){} }
+function nameGateWanted(){
+  return isCustomerView() && LS.gotSnapshot && !custName && !nameSkip();
+}
+function configureNameCard(kind){
+  var t=document.getElementById("nmTitle"), n=document.getElementById("nmNote"),
+      g=document.getElementById("nmGo"), a=document.getElementById("nmAlt"), i=document.getElementById("nmInput");
+  if(kind==="gate"){
+    t.textContent="Your name";
+    n.textContent="So your rep knows who's on the build — one field, then the questions start.";
+    g.textContent="Continue"; a.textContent="Skip";
+    i.value=""; i.placeholder="e.g. Jane Smith";
+  } else {
+    t.textContent = isCustomerView() ? "Your name" : "Customer name";
+    n.textContent = isCustomerView() ? "Fix it anytime — it shows on your rep's screen." : "Type or correct the customer's name — it shows on their screen too.";
+    g.textContent="Save"; a.textContent="Cancel";
+    i.value=custName||""; i.placeholder="e.g. Jane Smith";
+  }
+}
+function openNameEdit(){
+  nameEditOpen = true;
+  configureNameCard("edit");
+  document.getElementById("nameCover").hidden = false;
+  setTimeout(function(){ document.getElementById("nmInput").focus(); },60);
+}
+function closeNameCard(){
+  nameEditOpen = false;
+  document.getElementById("nameCover").hidden = true;
+  updateNameGate();
+}
+function saveName(){
+  var v = document.getElementById("nmInput").value.trim();
+  if(!v){ document.getElementById("nmNote").textContent = "Type a name first — or use the other button."; return; }
+  custName = v;
+  try{ localStorage.removeItem("bldNameSkip"); }catch(e){}
+  queueState();
+  closeNameCard();
+  renderSummary();
+}
+function updateNameGate(){
+  var nc=document.getElementById("nameCover"); if(!nc) return;
+  if(nameEditOpen) return;
+  var show = nameGateWanted();
+  nc.hidden = !show;
+  if(show) configureNameCard("gate");
+}
+function customerNameLine(){
+  if(custName) return "Customer: "+custName;
+  if(LS.code && !isCustomerView()) return "Customer: name not entered";
+  return null;
+}
 function sessionState(){
-  return {A:A, hard:hard, mode:mode, cur:cur, finished:finished, outage:outage, cameFromPotp:cameFromPotp, carriedGaps:carriedGaps, skipped:skipped, inHome:inHome, photos:photos, meas:meas};
+  return {A:A, hard:hard, mode:mode, cur:cur, finished:finished, outage:outage, cameFromPotp:cameFromPotp, carriedGaps:carriedGaps, skipped:skipped, inHome:inHome, photos:photos, meas:meas, custName:custName};
 }
 function hasLocalState(){
   return finished || cur>0 || cameFromPotp || outage || mode==="potp" ||
@@ -2428,6 +2519,7 @@ function applyRemote(msg){
     inHome = !!s.inHome;
     photos = s.photos && typeof s.photos==="object" ? s.photos : {};
     meas = s.meas || null;
+    custName = s.custName || "";
     paintMode();
     var list = steps();
     if(cur<0) cur = 0; if(cur>=list.length) cur = Math.max(0, list.length-1);
@@ -2531,6 +2623,13 @@ document.getElementById("liveRejoin").addEventListener("click", function(){
   var c = document.getElementById("liveCode").textContent;
   if(c) connectLive(c, "rep");
 });
+document.getElementById("nmGo").addEventListener("click", saveName);
+document.getElementById("nmAlt").addEventListener("click", function(){
+  if(nameEditOpen){ closeNameCard(); return; }
+  nameSkippedSet(); closeNameCard();
+});
+document.getElementById("nmInput").addEventListener("keydown", function(e){ if(e.key==="Enter") saveName(); });
+document.getElementById("liveName").addEventListener("click", openNameEdit);
 
 /* ================= init — bone dry ================= */
 setMode("rehash");
