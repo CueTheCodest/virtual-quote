@@ -257,6 +257,8 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
 .meas-opts button{border:2px solid var(--line);background:var(--surface2);color:var(--ink);border-radius:11px;padding:10px 12px;font-weight:700;font-size:14px;text-align:left}
 .meas-opts button.active{border-color:var(--amber);background:var(--amber-bg)}
 .meas-num{display:flex;gap:8px;margin-top:12px;align-items:center}
+.ziprow{display:flex;gap:8px;margin-top:6px}
+.ziprow input{flex:1;min-height:48px;border:2px solid var(--line);border-radius:12px;background:var(--surface2);color:var(--ink);font:inherit;font-size:17px;font-weight:700;padding:9px 14px;letter-spacing:.08em}
 .meas-num input{flex:1;min-height:46px;border:2px solid var(--line);border-radius:11px;background:var(--surface2);color:var(--ink);font:inherit;font-size:16px;font-weight:700;padding:9px 12px}
 .meas-num .unit{font-weight:800;color:var(--muted);font-size:14px;white-space:nowrap}
 .meas-methods{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
@@ -285,7 +287,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
   <header class="hero">
     <div class="brand" id="brandName">Build-Out</div>
     <h1>Build the system.<br><span>One answer at a time.</span></h1>
-    <p>The picture starts <strong>empty</strong>. Every question below is a question ServiceTitan asks on the job intake — answer it, and only then does that piece appear on the home. The AC and the appliances you choose build a real electrical load, and <strong>the load is what recommends the generator size</strong> — not the other way around.</p>
+    <p id="heroSub">The picture starts <strong>empty</strong>. Every question below is one your rep needs answered — answer it, and only then does that piece appear on the home. The AC and the appliances you choose build a real electrical load, and <strong>the load is what recommends the generator size</strong> — not the other way around.</p>
   </header>
 
   <div class="modebar">
@@ -779,7 +781,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
     </div>
   </div>
 
-  <p class="foot">A scope picture for the conversation — it shows what's in the build and what each piece does. The questions mirror the ServiceTitan job intake, so the finished build drops straight into the quote. Final sizing is confirmed on site: load calculation, gas pressure, and panel condition decide the finished spec.</p>
+  <p class="foot" id="footText">A scope picture for the conversation — it shows what's in the build and what each piece does. The questions cover everything the final quote needs, so the finished build drops straight into it. Final sizing is confirmed on site: load calculation, gas pressure, and panel condition decide the finished spec.</p>
 </div>
 
 <div class="joincover" id="joinCover">
@@ -1045,6 +1047,11 @@ var TONNAGES = ["2 ton","2.5 ton","3 ton","3.5 ton","4 ton","5 ton"];
 function tonOpts(){ return TONNAGES.map(function(t){ return {v:t,l:t}; }).concat([{v:"dk",l:"Don't know",dk:true}]); }
 
 var STEPS = [
+ /* ---- FIRST : SERVICE AREA ---- */
+ {id:"zip", part:0, st:"Service area — branch match",
+  q:"What ZIP code is the home in?",
+  help:"It matches the build to your local branch — GenPro, Suncoast, or Never Dark — so the right team picks it up.",
+  type:"zip"},
  /* ---- PART 1 : THE AC ---- */
  {id:"acCount", part:1, piece:"ac", st:"ServiceTitan intake · HVAC systems on site",
   q:"How many air-conditioning systems cool the home?",
@@ -1221,6 +1228,10 @@ function pieceOn(piece){
 }
 function specFor(id){
   switch(id){
+    case "zip":
+      if(!A.zip) return "";
+      var zb = branchFor(A.zip);
+      return zb ? zb+" — ZIP "+A.zip : (isCustomerView() ? "ZIP "+A.zip+" — your local branch" : "Unmatched ZIP "+A.zip);
     case "acCount": return A.acCount ? A.acCount+" system"+(A.acCount==="1"?"":"s") : "";
     case "acTon": return A.acTon==="dk" ? "To confirm" : (A.acTon||"");
     case "acTon2": return A.acTon2==="dk" ? "To confirm" : (A.acTon2||"");
@@ -1429,7 +1440,7 @@ function renderDiagram(){
 
 /* ================= summary ================= */
 var SUMMARY_IDS = ["acCount","acTon","acTon2","acBackup","loadsKitchen","loadsHome","genBrand","genKw","pad","fuel","ats","service","battery","loadshed","surge","monitoring","cold","permit"];
-var SUMMARY_NAMES = {acCount:"AC systems",acTon:"Main AC tonnage",acTon2:"Second AC tonnage",acBackup:"AC coverage",loadsKitchen:"Kitchen & laundry load",loadsHome:"Home systems load",genBrand:"Generator brand",genKw:"Generator",pad:"Generator base",fuel:"Fuel",ats:"Transfer switch",service:"Panel",battery:"Battery",loadshed:"Load-shed modules",surge:"Surge protection",monitoring:"Monitoring",cold:"Cold weather kit",permit:"Permit & inspection"};
+var SUMMARY_NAMES = {zip:"Service branch",acCount:"AC systems",acTon:"Main AC tonnage",acTon2:"Second AC tonnage",acBackup:"AC coverage",loadsKitchen:"Kitchen & laundry load",loadsHome:"Home systems load",genBrand:"Generator brand",genKw:"Generator",pad:"Generator base",fuel:"Fuel",ats:"Transfer switch",service:"Panel",battery:"Battery",loadshed:"Load-shed modules",surge:"Surge protection",monitoring:"Monitoring",cold:"Cold weather kit",permit:"Permit & inspection"};
 var PIECE_OF_STEP = {acCount:"ac",acTon:"ac",acTon2:"ac",acBackup:"ac",loadsKitchen:"load",loadsHome:"load",genBrand:"generator",genKw:"generator",pad:"pad",fuel:"fuel",ats:"ats",service:"panel",battery:"battery",loadshed:"loadshed",surge:"surge",monitoring:"monitoring",cold:"cold",permit:"permit"};
 
 function renderSummary(){
@@ -1453,7 +1464,7 @@ function renderSummary(){
   document.getElementById("countKwh").textContent = pieceOn("battery") ? (A.batt*5)+" kWh" : (A.battType==="boost" ? "Boost" : "—");
 
   var html = "";
-  SUMMARY_IDS.forEach(function(id){
+  ["zip"].concat(SUMMARY_IDS).forEach(function(id){
     if(id==="acTon2" && !(A.acCount==="2"||A.acCount==="3")) return;
     var done = answered(id);
     var inPotpSkipped = mode==="potp" && list.every(function(s){ return s.id!==id; });
@@ -1475,7 +1486,9 @@ function renderSummary(){
                       ? "Everything on the hard list got answered — this is the rare call that can move to the full questionnaire. Switch modes and finish it on this same screen."
                       : "Everything on the hard list got answered — this is the rare call that can move to the full build-out. Switch to the rehash build-out and finish the questionnaire on this same screen."))+"</p>";
   } else if(finished){
-    cb.innerHTML = "<h3>The build is fully questioned</h3><p>Every ServiceTitan intake question above has an answer, and the hard questions are answered or flagged <b>to confirm</b>. This spec drops straight into the quote — nothing to re-ask.</p>";
+    cb.innerHTML = "<h3>The build is fully questioned</h3><p>"+(isCustomerView()
+      ? "Every intake question above has an answer, and the picture behind us is the proof — each piece is there because a question put it there. The still-needed items are flagged <b>to confirm</b>. This spec drops straight into the quote — nothing to re-ask."
+      : "Every ServiceTitan intake question above has an answer, and the hard questions are answered or flagged <b>to confirm</b>. This spec drops straight into the quote — nothing to re-ask.")+"</p>";
   } else {
     cb.innerHTML = "<h3>How this build gets accurate</h3><p>Each answer puts a piece on the picture. The pieces that aren't there yet are the questions that haven't been asked — and a quote built without them is where change orders come from.</p>";
   }
@@ -1494,6 +1507,7 @@ function renderSummary(){
 
   renderGapCard(gaps);
   renderPrintSheet();
+  paintName();
 }
 
 /* skipped items read "Skipped" on the rep screen; the customer screen
@@ -1549,7 +1563,19 @@ function gotoStep(id){
   var list = steps();
   for(var i=0;i<list.length;i++) if(list[i].id===id){ cur = i; finished = false; renderFlow(); renderDiagram(); renderSummary(); document.getElementById("flowCard").scrollIntoView({behavior:"smooth", block:"nearest"}); return; }
 }
-function partName(p){ return p===1 ? "Part 1 · The AC" : p===2 ? "Part 2 · The load" : p===3 ? "Part 3 · The build" : "Part 4 · The hard questions"; }
+function partName(p){ return p===0 ? "Getting started" : p===1 ? "Part 1 · The AC" : p===2 ? "Part 2 · The load" : p===3 ? "Part 3 · The build" : "Part 4 · The hard questions"; }
+/* ZIP → branch, matched on the 3-digit prefix: Houston/Gulf Coast TX →
+   GenPro, Tampa Bay FL → Suncoast, the Carolinas → Never Dark.
+   Anything else is unmatched — never an error, never a block. */
+function branchFor(zip){
+  var m = /^(\d{3})/.exec(String(zip||"").trim());
+  if(!m) return null;
+  var n = parseInt(m[1],10);
+  if(n>=770 && n<=777) return "GenPro";
+  if(n===335||n===336||n===337||n===346||n===347) return "Suncoast";
+  if(n>=270 && n<=299) return "Never Dark";
+  return null;
+}
 
 function renderFlow(){
   queueState();
@@ -1589,7 +1615,7 @@ function renderFlow(){
     (fromCall ? '<span class="carryflag">From the call — still open</span>' : '')+'</div>'+
     '<div class="prog"><i style="width:'+Math.round((cur)/list.length*100)+'%"></i></div>'+
     '<p class="qtext">'+q+'</p>'+
-    '<p class="stfield">'+s.st+'</p>'+
+    '<p class="stfield">'+(isCustomerView() ? String(s.st).replace("ServiceTitan intake · ","") : s.st)+'</p>'+
     '<p class="qhelp">'+help+'</p>'+
     '<div id="qBody"></div>'+
     '<div class="whybox" id="whyBox"></div>'+
@@ -1657,6 +1683,28 @@ function wireSeg(wrap, fn){
 }
 
 function buildQuestionBody(s, box){
+  if(s.id==="zip"){
+    box.innerHTML = '<div class="ziprow"><input id="zipIn" type="text" inputmode="numeric" autocomplete="postal-code" maxlength="10" spellcheck="false" placeholder="e.g. 77018" value="'+String(A.zip||"").replace(/"/g,"&quot;")+'"><button class="btn" id="zipSave" type="button">Set</button></div>'+
+      '<div class="note" id="zipNote"></div>';
+    var zin = box.querySelector("#zipIn"), zn = box.querySelector("#zipNote");
+    function zipNote(){
+      var v = zin.value.trim();
+      if(!v){ zn.innerHTML = "Five digits — the more exact, the better the match."; return; }
+      var b = branchFor(v);
+      zn.innerHTML = b ? "<b>"+b+".</b> That's your branch — the build lands with the right local team." :
+        (isCustomerView() ? "That's outside our current service area — your local branch will take it from here." : "<b>Unmatched.</b> Outside GenPro / Suncoast / Never Dark coverage.");
+    }
+    zin.addEventListener("input", function(){
+      var v = zin.value.trim();
+      if(v) A.zip = v; else delete A.zip;
+      afterAnswer(s); zipNote();
+    });
+    zin.addEventListener("keydown", function(e){ if(e.key==="Enter" && answered("zip")){ advance(); } });
+    var zs = box.querySelector("#zipSave");
+    if(zs) zs.addEventListener("click", function(){ if(answered("zip")) advance(); else zin.focus(); });
+    zipNote();
+    return;
+  }
   if(s.type==="brands"){
     if(!A.brands) A.brands = [];
     box.innerHTML = '<div class="chips">'+["Kohler","Generac","Cummins","Kenerator"].map(function(b){
@@ -2036,6 +2084,7 @@ function buildSpec(){
   L.push(isCustomerView() ? "VIRTUAL QUOTE — home backup build · no prices" : "BUILD-OUT SPEC — no prices, scope only");
   L.push("Mode: "+(mode==="potp" ? "Price over the phone (stopped at the information wall)" : cameFromPotp ? "Virtual appointment (continued from POTP call)" : (isCustomerView() ? "Rehash / virtual appointment" : "Rehash build-out / virtual appointment")));
   if(inHome) L.push("Outcome: in-home visit booked — the STILL NEEDED list is what the visit confirms.");
+  if(answered("zip")) L.push("• Service branch: "+specFor("zip"));
   L.push("");
   L.push("PART 1 — THE AC");
   SUMMARY_IDS.slice(0,4).forEach(function(id){
@@ -2101,8 +2150,8 @@ function renderFinish(card){
     }
   } else {
     html += '<p class="qtext">That\'s a thorough build.</p>'+
-      '<p class="qhelp">Every question ServiceTitan asks on the intake has an answer, and the picture behind us is the proof — each piece is there because a question put it there.'+(gaps.length ? ' <b>'+gaps.length+' item'+(gaps.length>1?"s are":" is")+' flagged to confirm</b> — they\'re on the agenda list, not buried.' : ' Nothing is flagged outstanding.')+'</p>'+
-      '<p class="qhelp">The spec below is the build in ServiceTitan\'s own order — ready to drop into the quote.</p>'+
+      '<p class="qhelp">'+(isCustomerView()?"Every question on the intake has an answer":"Every question ServiceTitan asks on the intake has an answer")+', and the picture behind us is the proof — each piece is there because a question put it there.'+(gaps.length ? ' <b>'+gaps.length+' item'+(gaps.length>1?"s are":" is")+' flagged to confirm</b> — they\'re on the agenda list, not buried.' : ' Nothing is flagged outstanding.')+'</p>'+
+      '<p class="qhelp">'+(isCustomerView()?"The spec below is the build in order — ready to drop into the quote.":"The spec below is the build in ServiceTitan\'s own order — ready to drop into the quote.")+'</p>'+
       '<textarea class="specbox" id="specBox" readonly>'+buildSpec()+'</textarea>'+
       '<div class="qnav"><button class="btn" id="fBack">← Back to questions</button><button class="btn" id="fCopy">Copy build spec</button><button class="btn" id="fSheet">Open the build summary</button><span class="spacer"></span><button class="btn" id="fReset">Start a new build</button></div>'+
       '<p class="note" id="copyNote" style="display:none"></p>';
@@ -2119,7 +2168,7 @@ function renderFinish(card){
   if(fc) fc.addEventListener("click", function(){
     var box = document.getElementById("specBox"), note = document.getElementById("copyNote");
     box.select();
-    function done(ok){ note.style.display=""; note.innerHTML = ok ? "<b>Copied.</b> The spec is on your clipboard, ready to paste into the ServiceTitan quote." : "Select the spec above and copy it — it's formatted and ready to paste into the ServiceTitan quote."; }
+    function done(ok){ var tgt = isCustomerView()?"quote":"ServiceTitan quote"; note.style.display=""; note.innerHTML = ok ? "<b>Copied.</b> The spec is on your clipboard, ready to paste into the "+tgt+"." : "Select the spec above and copy it — it's formatted and ready to paste into the "+tgt+"."; }
     if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(box.value).then(function(){ done(true); }, function(){ try{ done(document.execCommand("copy")); }catch(e){ done(false); } });
     else { try{ done(document.execCommand("copy")); }catch(e){ done(false); } }
   });
@@ -2139,7 +2188,7 @@ function renderPrintSheet(){
   h += '<h2>The build</h2>';
   var any = SUMMARY_IDS.some(function(id){ return answered(id); });
   if(any){
-    h += '<ul class="sh-list">'+SUMMARY_IDS.map(function(id){
+    h += '<ul class="sh-list">'+["zip"].concat(SUMMARY_IDS).map(function(id){
       if(id==="acTon2" && !(A.acCount==="2"||A.acCount==="3")) return "";
       if(!answered(id)) return '<li><span>'+SUMMARY_NAMES[id]+'</span><span>Not answered</span></li>';
       return '<li><span>'+SUMMARY_NAMES[id]+'</span><span>'+specFor(id)+'</span></li>';
@@ -2186,7 +2235,7 @@ function buildEmailText(){
   L.push("No prices — the exact quote follows verification of the still-needed items below.");
   L.push("");
   L.push("THE BUILD");
-  SUMMARY_IDS.forEach(function(id){
+  ["zip"].concat(SUMMARY_IDS).forEach(function(id){
     if(id==="acTon2" && !(A.acCount==="2"||A.acCount==="3")) return;
     if(answered(id)) L.push("- "+SUMMARY_NAMES[id]+": "+specFor(id));
   });
@@ -2232,7 +2281,7 @@ if(slInput) slInput.addEventListener("input", function(){ sheetLink = slInput.va
 /* ================= modes ================= */
 function modeNoteHTML(m){
   return m==="rehash"
-    ? "<span><b>"+(isCustomerView()?"Rehash.":"Rehash build-out.")+"</b> The full ServiceTitan questionnaire — Part 1 the AC, Part 2 the load, Part 3 the build, Part 4 the hard questions. This is the screen the virtual appointment runs on.</span>"
+    ? "<span><b>"+(isCustomerView()?"Rehash.":"Rehash build-out.")+"</b> "+(isCustomerView()?"The full questionnaire — Part 1 the AC, Part 2 the load, Part 3 the build, Part 4 the site details.":"The full ServiceTitan questionnaire — Part 1 the AC, Part 2 the load, Part 3 the build, Part 4 the hard questions.")+" This is the screen the virtual appointment runs on.</span>"
     : "<span><b>Price over the phone.</b> Not a pricing tool — it's the wall. Whatever the customer can tell us goes on the picture; everything an accurate quote still needs stays tagged on it, in plain sight.</span>";
 }
 function paintMode(){
@@ -2322,11 +2371,31 @@ var LS = {ws:null, code:null, role:null, applying:false, timer:null, myId:"", le
    from the first paint — before any state or hello arrives. */
 function isCustomerView(){ return LS.role==="customer"; }
 /* the customer-facing name is "Virtual Quote"; rep host and solo keep
-   "Build-Out" — same rule as the hard-question labels */
+   "Build-Out" — same rule as the hard-question labels. The static HTML
+   carries the customer-safe copy; rep wording is restored here. */
+var VIEW_TEXT = {
+  hero:{
+    rep:'The picture starts <strong>empty</strong>. Every question below is a question ServiceTitan asks on the job intake — answer it, and only then does that piece appear on the home. The AC and the appliances you choose build a real electrical load, and <strong>the load is what recommends the generator size</strong> — not the other way around.',
+    cust:'The picture starts <strong>empty</strong>. Every question below is one your rep needs answered — answer it, and only then does that piece appear on the home. The AC and the appliances you choose build a real electrical load, and <strong>the load is what recommends the generator size</strong> — not the other way around.'
+  },
+  foot:{
+    rep:'A scope picture for the conversation — it shows what\'s in the build and what each piece does. The questions mirror the ServiceTitan job intake, so the finished build drops straight into the quote. Final sizing is confirmed on site: load calculation, gas pressure, and panel condition decide the finished spec.',
+    cust:'A scope picture for the conversation — it shows what\'s in the build and what each piece does. The questions cover everything the final quote needs, so the finished build drops straight into it. Final sizing is confirmed on site: load calculation, gas pressure, and panel condition decide the finished spec.'
+  }
+};
 function paintName(){
   var cust = isCustomerView();
+  var v = cust ? "cust" : "rep";
   document.title = cust ? "Virtual Quote — Home Backup, Live with Your Rep" : "Build-Out — Home Backup System Builder";
-  var b = document.getElementById("brandName"); if(b) b.textContent = cust ? "Virtual Quote" : "Build-Out";
+  var b = document.getElementById("brandName");
+  if(b){
+    var zb = answered("zip") ? branchFor(A.zip) : null;
+    var zMiss = answered("zip") && !zb;
+    b.textContent = cust ? "Virtual Quote"+(zb?" — "+zb:"")
+                        : "Build-Out"+(zb?" — "+zb:(zMiss?" — unmatched ZIP":""));
+  }
+  var hs = document.getElementById("heroSub"); if(hs) hs.innerHTML = VIEW_TEXT.hero[v];
+  var ft = document.getElementById("footText"); if(ft) ft.innerHTML = VIEW_TEXT.foot[v];
   var seg = document.querySelector(".modeseg"); if(seg) seg.setAttribute("aria-label", cust ? "Mode" : "Build-out mode");
   var mr = document.getElementById("modeRehash");
   if(mr) mr.innerHTML = (cust ? "Rehash" : "Rehash build-out")+"<small>Full questionnaire · builds the accurate quote · runs the virtual appointment</small>";
