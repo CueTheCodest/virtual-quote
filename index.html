@@ -1471,7 +1471,9 @@ function renderSummary(){
   if(mode==="potp"){
     cb.innerHTML = "<h3>Why there's no accurate phone price yet</h3><p>"+
       (gaps.length ? "Even with what's on the picture, <b>"+gaps.length+" piece"+(gaps.length>1?"s":"")+" of information</b> an accurate quote is built on "+(gaps.length>1?"are":"is")+" still missing — each one is tagged on the graphic. A number given without them is a guess, and guesses are how quotes grow after commitment. Ours don't."
-                   : "Everything on the hard list got answered — this is the rare call that can move to the full build-out. Switch to the rehash build-out and finish the questionnaire on this same screen.")+"</p>";
+                   : (isCustomerView()
+                      ? "Everything on the hard list got answered — this is the rare call that can move to the full questionnaire. Switch modes and finish it on this same screen."
+                      : "Everything on the hard list got answered — this is the rare call that can move to the full build-out. Switch to the rehash build-out and finish the questionnaire on this same screen."))+"</p>";
   } else if(finished){
     cb.innerHTML = "<h3>The build is fully questioned</h3><p>Every ServiceTitan intake question above has an answer, and the hard questions are answered or flagged <b>to confirm</b>. This spec drops straight into the quote — nothing to re-ask.</p>";
   } else {
@@ -2032,7 +2034,7 @@ function renderMeas(){
 function buildSpec(){
   var L = [];
   L.push(isCustomerView() ? "VIRTUAL QUOTE — home backup build · no prices" : "BUILD-OUT SPEC — no prices, scope only");
-  L.push("Mode: "+(mode==="potp" ? "Price over the phone (stopped at the information wall)" : cameFromPotp ? "Virtual appointment (continued from POTP call)" : "Rehash build-out / virtual appointment"));
+  L.push("Mode: "+(mode==="potp" ? "Price over the phone (stopped at the information wall)" : cameFromPotp ? "Virtual appointment (continued from POTP call)" : (isCustomerView() ? "Rehash / virtual appointment" : "Rehash build-out / virtual appointment")));
   if(inHome) L.push("Outcome: in-home visit booked — the STILL NEEDED list is what the visit confirms.");
   L.push("");
   L.push("PART 1 — THE AC");
@@ -2230,7 +2232,7 @@ if(slInput) slInput.addEventListener("input", function(){ sheetLink = slInput.va
 /* ================= modes ================= */
 function modeNoteHTML(m){
   return m==="rehash"
-    ? "<span><b>Rehash build-out.</b> The full ServiceTitan questionnaire — Part 1 the AC, Part 2 the load, Part 3 the build, Part 4 the hard questions. This is the screen the virtual appointment runs on.</span>"
+    ? "<span><b>"+(isCustomerView()?"Rehash.":"Rehash build-out.")+"</b> The full ServiceTitan questionnaire — Part 1 the AC, Part 2 the load, Part 3 the build, Part 4 the hard questions. This is the screen the virtual appointment runs on.</span>"
     : "<span><b>Price over the phone.</b> Not a pricing tool — it's the wall. Whatever the customer can tell us goes on the picture; everything an accurate quote still needs stays tagged on it, in plain sight.</span>";
 }
 function paintMode(){
@@ -2325,6 +2327,10 @@ function paintName(){
   var cust = isCustomerView();
   document.title = cust ? "Virtual Quote — Home Backup, Live with Your Rep" : "Build-Out — Home Backup System Builder";
   var b = document.getElementById("brandName"); if(b) b.textContent = cust ? "Virtual Quote" : "Build-Out";
+  var seg = document.querySelector(".modeseg"); if(seg) seg.setAttribute("aria-label", cust ? "Mode" : "Build-out mode");
+  var mr = document.getElementById("modeRehash");
+  if(mr) mr.innerHTML = (cust ? "Rehash" : "Rehash build-out")+"<small>Full questionnaire · builds the accurate quote · runs the virtual appointment</small>";
+  paintMode();
 }
 function sessionState(){
   return {A:A, hard:hard, mode:mode, cur:cur, finished:finished, outage:outage, cameFromPotp:cameFromPotp, carriedGaps:carriedGaps, skipped:skipped, inHome:inHome, photos:photos, meas:meas};
