@@ -1120,6 +1120,8 @@ var hard = {};     // hard-question answers: value or "dk"
 var mode = "rehash";
 var cur = 0, outage = false, finished = false, cameFromPotp = false;
 var carriedGaps = [];   // gap labels carried from a POTP session into the virtual
+var skipped = {};       // rep-skipped questions — still open items, never dropped
+var inHome = false;     // rep marked the outcome as an in-home booking
 var sheetLink = "";     // rep-pasted customer link, woven into the print-out and the email
 
 function steps(){
@@ -1211,12 +1213,16 @@ function currentGaps(){
     else if(hard[id]==="dk") g.push(id);
   });
   if(A.acTon==="dk") g.unshift("acTon");
+  Object.keys(skipped).forEach(function(id){ if(g.indexOf(id)<0) g.push(id); });
   return g;
 }
 function gapLabel(id){
   if(id==="acTon") return "AC tonnage (nameplate)";
-  if(isCustomerView() && CUSTOMER_GAP_LABELS[id]) return CUSTOMER_GAP_LABELS[id];
-  return HARD_LABELS[id];
+  if(HARD_LABELS[id]){
+    if(isCustomerView() && CUSTOMER_GAP_LABELS[id]) return CUSTOMER_GAP_LABELS[id];
+    return HARD_LABELS[id];
+  }
+  return SUMMARY_NAMES[id] || (stepById(id) ? stepById(id).q : "Item to confirm");
 }
 /* plain-language labels for the joined (customer) screen — the technical
    hard-question titles never render there, in either mode */
@@ -1417,6 +1423,10 @@ function renderSummary(){
   renderPrintSheet();
 }
 
+/* skipped items read "Skipped" on the rep screen; the customer screen
+   shows the same plain label with the usual open-item marker */
+function gapTodo(id, verb){ return (!isCustomerView() && skipped[id]) ? "Skipped" : verb; }
+
 function renderGapCard(gaps){
   var card = document.getElementById("gapCard");
   if(mode==="potp"){
@@ -1424,7 +1434,7 @@ function renderGapCard(gaps){
     card.style.display = "";
     card.className = "card gapcard";
     card.innerHTML = "<h2>Still needed for an accurate number</h2><p class='sub'>This is what the picture is missing. Every item here is a reason a phone price would be a guess.</p>"+
-      '<ul class="gaps">'+gaps.map(function(id){ return '<li><span class="warn">⚠</span><span>'+gapLabel(id)+'</span><span class="todo">Needed</span></li>'; }).join("")+"</ul>"+
+      '<ul class="gaps">'+gaps.map(function(id){ return '<li><span class="warn">⚠</span><span>'+gapLabel(id)+'</span><span class="todo">'+gapTodo(id,"Needed")+'</span></li>'; }).join("")+"</ul>"+
       '<button class="btn primary" id="bookVirtual" style="width:100%;margin-top:14px">Book the virtual — keep going on this screen</button>'+
       '<p class="note" style="margin-top:10px">The virtual appointment picks up <b>right here</b> — same screen, same build. These gaps become the agenda; nothing starts over.</p>';
     var bv = document.getElementById("bookVirtual");
@@ -1433,7 +1443,7 @@ function renderGapCard(gaps){
     card.style.display = "";
     card.className = "card agendacard";
     card.innerHTML = "<h2>Virtual agenda — carried over from the call</h2><p class='sub'>These were the gaps on the phone. Work them here; each one you answer clears off this list and off the graphic.</p>"+
-      (gaps.length ? '<ul class="gaps">'+gaps.map(function(id){ return '<li><span class="warn" style="color:var(--violet)">●</span><span>'+gapLabel(id)+'</span><span class="todo" style="color:var(--violet)">Confirm</span></li>'; }).join("")+"</ul>"
+      (gaps.length ? '<ul class="gaps">'+gaps.map(function(id){ return '<li><span class="warn" style="color:var(--violet)">●</span><span>'+gapLabel(id)+'</span><span class="todo" style="color:var(--violet)">'+gapTodo(id,"Confirm")+'</span></li>'; }).join("")+"</ul>"
                    : '<p class="note"><b>Agenda clear.</b> Every gap from the phone call has an answer now.</p>');
   } else {
     card.style.display = "none";
@@ -1487,7 +1497,9 @@ function renderFlow(){
     '<p class="qhelp">'+help+'</p>'+
     '<div id="qBody"></div>'+
     '<div class="whybox" id="whyBox"></div>'+
-    '<div class="qnav"><button class="btn" id="qBack" '+(cur===0?"disabled":"")+'>← Back</button><span class="spacer"></span>'+
+    '<div class="qnav"><button class="btn" id="qBack" '+(cur===0?"disabled":"")+'>← Back</button>'+
+    (!isCustomerView() && !answered(s.id) ? '<button class="btn" id="qSkip">Skip</button>' : '')+
+    '<span class="spacer"></span>'+
     '<button class="btn primary" id="qNext">'+(cur===list.length-1 ? "Finish →" : "Next →")+'</button></div>';
   card.innerHTML = html;
   buildQuestionBody(s, card.querySelector("#qBody"));
@@ -1495,6 +1507,8 @@ function renderFlow(){
   if(answered(s.id) && WHY[s.piece]){ why.innerHTML = "<b>Why it matters:</b> "+WHY[s.piece]; why.classList.add("show"); }
   card.querySelector("#qBack").addEventListener("click", function(){ if(cur>0){ cur--; renderFlow(); } });
   card.querySelector("#qNext").addEventListener("click", function(){ advance(); });
+  var qsk = card.querySelector("#qSkip");
+  if(qsk) qsk.addEventListener("click", function(){ skipped[s.id] = true; advance(); });
   updateNextState(s);
 }
 function updateNextState(s){
@@ -1504,12 +1518,13 @@ function updateNextState(s){
 function advance(){
   var list = steps();
   var cs = list[cur];
-  if(cs && cs.type==="loads" && !Array.isArray(A[cs.id])) A[cs.id] = [];
+  if(cs && cs.type==="loads" && !Array.isArray(A[cs.id]) && !skipped[cs.id]) A[cs.id] = [];
   if(cur >= list.length-1){ finished = true; renderFlow(); renderSummary(); document.getElementById("flowCard").scrollIntoView({behavior:"smooth", block:"nearest"}); }
   else { cur++; renderFlow(); }
   renderDiagram();
 }
 function afterAnswer(s){
+  delete skipped[s.id];   // answering a skipped question clears it from the gaps
   queueState();
   renderDiagram(); renderSummary();
   var why = document.getElementById("whyBox");
@@ -1720,6 +1735,7 @@ function buildSpec(){
   var L = [];
   L.push("BUILD-OUT SPEC — no prices, scope only");
   L.push("Mode: "+(mode==="potp" ? "Price over the phone (stopped at the information wall)" : cameFromPotp ? "Virtual appointment (continued from POTP call)" : "Rehash build-out / virtual appointment"));
+  if(inHome) L.push("Outcome: in-home visit booked — the STILL NEEDED list is what the visit confirms.");
   L.push("");
   L.push("PART 1 — THE AC");
   SUMMARY_IDS.slice(0,4).forEach(function(id){
@@ -1763,12 +1779,21 @@ function renderFinish(card){
   var html = '<div class="partline"><span class="partchip">Done</span><span class="stepcount">All '+list.length+' questions walked</span></div>'+
     '<div class="prog"><i style="width:100%"></i></div>';
   if(mode==="potp"){
-    html += '<p class="qtext">That\'s the wall — and the wall has one door: the appointment.</p>'+
-      '<p class="qhelp">This is exactly where an honest phone quote has to stop. '+(gaps.length ? '<b>'+gaps.length+' piece'+(gaps.length>1?"s":"")+' of information</b> an accurate number is built on '+(gaps.length>1?"are":"is")+' still missing — every one of them tagged on the picture behind us. Each one has to be measured, read off a nameplate, or calculated. None of that happens over the phone.' : 'Every hard question got answered on this call — rare. The full questionnaire can finish right here.')+'</p>'+
-      '<p class="qhelp">So the call ends one way: <b>the virtual appointment gets booked</b>. It runs on <b>this same screen</b> — the build stays exactly as it is, and the gaps become the agenda.</p>'+
-      '<div class="qnav"><button class="btn" id="fBack">← Back to questions</button><span class="spacer"></span><button class="btn primary" id="fVirtual">Book the virtual appointment →</button></div>'+
-      '<p class="note">If they want something in hand before the appointment, send the build summary — it shows what was built, what the load needs, and exactly what\'s still missing. <b>No prices on it</b> — that\'s the point.</p>'+
-      '<div class="qnav"><button class="btn" id="fSheet">Open the build summary</button></div>';
+    html += '<p class="qtext">That\'s the wall — and the wall has two doors.</p>'+
+      '<p class="qhelp">This is exactly where an honest phone quote has to stop. '+(gaps.length ? '<b>'+gaps.length+' piece'+(gaps.length>1?"s":"")+' of information</b> an accurate number is built on '+(gaps.length>1?"are":"is")+' still missing — every one of them tagged on the picture behind us. Each one has to be measured, read off a nameplate, or calculated. None of that happens over the phone.' : 'Every hard question got answered on this call — rare. The full questionnaire can finish right here.')+'</p>';
+    if(!isCustomerView()){
+      /* the rep's two doors — the customer screen never sees either control */
+      html += '<p class="qhelp">The build stays exactly as it is either way — the gaps become the agenda, or the visit checklist.</p>'+
+        '<div class="qnav"><button class="btn" id="fBack">← Back to questions</button><span class="spacer"></span>'+
+        '<button class="btn'+(inHome?" primary":"")+'" id="fInHome">'+(inHome?"✓ In-home visit marked":"Schedule an in-home now")+'</button>'+
+        '<button class="btn primary" id="fVirtual">Turn this call into a virtual quote now →</button></div>'+
+        (inHome ? '<div class="note"><b>In-home visit marked.</b> The build and the still-needed list carry into the summary as the booking handoff — what the visit still has to confirm.</div>' : '')+
+        '<p class="note"><b>Virtual quote</b> keeps going on this same screen — the gaps become the agenda and nothing starts over. <b>In-home</b> marks the booking outcome; the booking itself stays in your normal flow.</p>'+
+        '<div class="qnav"><button class="btn" id="fSheet">Open the build summary</button></div>';
+    } else {
+      html += '<div class="qnav"><button class="btn" id="fBack">← Back to questions</button><span class="spacer"></span><button class="btn" id="fSheet">Open the build summary</button></div>'+
+        '<p class="note">If they want something in hand, the build summary shows what was built, what the load needs, and exactly what\'s still missing. <b>No prices on it</b> — that\'s the point.</p>';
+    }
   } else {
     html += '<p class="qtext">That\'s a thorough build.</p>'+
       '<p class="qhelp">Every question ServiceTitan asks on the intake has an answer, and the picture behind us is the proof — each piece is there because a question put it there.'+(gaps.length ? ' <b>'+gaps.length+' item'+(gaps.length>1?"s are":" is")+' flagged to confirm</b> — they\'re on the agenda list, not buried.' : ' Nothing is flagged outstanding.')+'</p>'+
@@ -1781,6 +1806,8 @@ function renderFinish(card){
   card.querySelector("#fBack").addEventListener("click", function(){ finished = false; cur = steps().length-1; renderFlow(); });
   var fv = card.querySelector("#fVirtual");
   if(fv) fv.addEventListener("click", switchToVirtual);
+  var fh = card.querySelector("#fInHome");
+  if(fh) fh.addEventListener("click", function(){ inHome = !inHome; renderFlow(); });
   var fs = card.querySelector("#fSheet");
   if(fs) fs.addEventListener("click", openSheet);
   var fc = card.querySelector("#fCopy");
@@ -1803,6 +1830,7 @@ function renderPrintSheet(){
   var dateStr = new Date().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"});
   var h = '<h1>Home backup build — summary</h1>'+
     '<p class="sh-meta">'+dateStr+' · Built question by question from the homeowner\'s answers · <b>No prices</b> — an exact quote follows verification of anything marked still needed.</p>';
+  if(inHome) h += '<p class="sh-p"><b>Outcome:</b> in-home visit booked — items under "Still needed" are what the visit has to confirm.</p>';
   h += '<h2>The build</h2>';
   var any = SUMMARY_IDS.some(function(id){ return answered(id); });
   if(any){
@@ -1939,6 +1967,7 @@ document.getElementById("outageBtn").addEventListener("click", function(){
 });
 function resetAll(){
   A = {}; hard = {}; cur = 0; finished = false; cameFromPotp = false; carriedGaps = [];
+  skipped = {}; inHome = false;
   outage = false;
   document.getElementById("stage").classList.remove("outage");
   document.getElementById("utilX").style.display = "none";
@@ -1978,7 +2007,7 @@ var LS = {ws:null, code:null, role:null, applying:false, timer:null, myId:"", le
    from the first paint — before any state or hello arrives. */
 function isCustomerView(){ return LS.role==="customer"; }
 function sessionState(){
-  return {A:A, hard:hard, mode:mode, cur:cur, finished:finished, outage:outage, cameFromPotp:cameFromPotp, carriedGaps:carriedGaps};
+  return {A:A, hard:hard, mode:mode, cur:cur, finished:finished, outage:outage, cameFromPotp:cameFromPotp, carriedGaps:carriedGaps, skipped:skipped, inHome:inHome};
 }
 function hasLocalState(){
   return finished || cur>0 || cameFromPotp || outage || mode==="potp" ||
@@ -2002,6 +2031,8 @@ function applyRemote(msg){
     cur = parseInt(s.cur)||0; finished = !!s.finished;
     outage = !!s.outage; cameFromPotp = !!s.cameFromPotp;
     carriedGaps = Array.isArray(s.carriedGaps) ? s.carriedGaps : [];
+    skipped = s.skipped && typeof s.skipped==="object" ? s.skipped : {};
+    inHome = !!s.inHome;
     paintMode();
     var list = steps();
     if(cur<0) cur = 0; if(cur>=list.length) cur = Math.max(0, list.length-1);
