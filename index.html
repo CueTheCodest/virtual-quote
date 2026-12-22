@@ -229,6 +229,17 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
 .livebar .btn{padding:8px 12px;font-size:13px}
 .livebar .lnote{color:var(--muted);font-size:12.5px;flex-basis:100%}
 @media (prefers-reduced-motion: reduce){.live-dot{animation:none}}
+
+/* ---------- join cover ---------- */
+.joincover{position:fixed;inset:0;z-index:90;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:20px}
+.joincover[hidden]{display:none}
+.jc-card{background:var(--surface);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);padding:34px 30px;max-width:380px;width:100%;text-align:center}
+.jc-card .live-dot{margin:0 auto 14px}
+.jc-title{font-size:22px;font-weight:900;letter-spacing:-.01em}
+.jc-code{font-family:"IBM Plex Mono",monospace;font-weight:700;letter-spacing:.1em;background:var(--surface2);border:1px solid var(--line);border-radius:8px;display:inline-block;padding:6px 14px;margin-top:12px;font-size:15px}
+.jc-note{color:var(--muted);font-size:13.5px;line-height:1.55;margin-top:14px}
+.jc-card .btn{margin-top:18px;text-decoration:none;display:inline-flex;align-items:center}
+@media print{.joincover{display:none !important}}
 @media print{
   .wrap{display:none !important}
   #printSheet{display:block !important;position:static !important;overflow:visible;background:#fff;padding:0}
@@ -718,6 +729,16 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
   </div>
 
   <p class="foot">A scope picture for the conversation — it shows what's in the build and what each piece does. The questions mirror the ServiceTitan job intake, so the finished build drops straight into the quote. Final sizing is confirmed on site: load calculation, gas pressure, and panel condition decide the finished spec.</p>
+</div>
+
+<div class="joincover" id="joinCover">
+  <div class="jc-card">
+    <span class="live-dot"></span>
+    <div class="jc-title" id="jcTitle">Joining your session</div>
+    <div class="jc-code mono" id="jcCode"></div>
+    <div class="jc-note" id="jcNote">Hang on — pulling up the shared build…</div>
+    <a class="btn" id="jcBack" href="/" hidden>← Back to the start</a>
+  </div>
 </div>
 
 <section id="printSheet" aria-label="Printable build summary">
@@ -1903,6 +1924,12 @@ function showLiveBar(role, code){
     : "You’re on the rep’s live build — every answer shows up here as it’s given.";
   var lb = document.getElementById("liveBtn"); if(lb) lb.style.display = "none";
 }
+function joinCoverError(){
+  var jc = document.getElementById("joinCover"); if(!jc || jc.hidden) return;
+  document.getElementById("jcTitle").textContent = "Session not found";
+  document.getElementById("jcNote").textContent = "That session isn't live — it may have ended, or the link is off by a character. Ask for a fresh link, or start your own build below.";
+  document.getElementById("jcBack").hidden = false;
+}
 function connectLive(code, role){
   LS.code = code; LS.role = role; LS.left = false;
   showLiveBar(role, code);
@@ -1924,7 +1951,14 @@ function connectLive(code, role){
   ws.onmessage = function(ev){
     var msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
     if(msg.from===LS.myId) return;               /* our own echo */
-    if(msg.type==="state" || msg.type==="hello") applyRemote(msg);
+    if(msg.type==="hello"){
+      if(msg.exists===false){ joinCoverError(); return; }
+      LS.gotSnapshot = true;
+      if(msg.state) applyRemote(msg);
+      var jc = document.getElementById("joinCover"); if(jc) jc.hidden = true;
+      return;
+    }
+    if(msg.type==="state"){ applyRemote(msg); var jc2 = document.getElementById("joinCover"); if(jc2) jc2.hidden = true; }
   };
   ws.onclose = function(){
     if(LS.left || LS.code!==code) return;
@@ -1965,7 +1999,14 @@ document.getElementById("liveLeave").addEventListener("click", function(){
 
 /* ================= init — bone dry ================= */
 setMode("rehash");
-if(LS.pendingCode) connectLive(LS.pendingCode, "customer");
+if(LS.pendingCode){
+  document.getElementById("jcCode").textContent = LS.pendingCode;
+  connectLive(LS.pendingCode, "customer");
+  /* if no snapshot or hello arrives at all, the cover becomes the error state */
+  setTimeout(function(){ if(!LS.gotSnapshot) joinCoverError(); }, 10000);
+} else {
+  document.getElementById("joinCover").hidden = true;
+}
 </script>
 </body>
 </html>

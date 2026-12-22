@@ -86,12 +86,13 @@ export class BuildSession {
     }
 
     await this.loadState();
+    const exists = !!(await this.ctx.storage.get("code"));
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
     // New joiners get the current build immediately (null = still empty).
-    server.send(JSON.stringify({ type: "hello", state: this.state }));
+    server.send(JSON.stringify({ type: "hello", state: this.state, exists }));
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -107,8 +108,9 @@ export class BuildSession {
       // A joiner (or reloader) asking for the snapshot — reply to just
       // this socket. Reliable even if the accept-time hello was lost.
       await this.loadState();
+      const exists = !!(await this.ctx.storage.get("code"));
       try {
-        ws.send(JSON.stringify({ type: "hello", state: this.state }));
+        ws.send(JSON.stringify({ type: "hello", state: this.state, exists }));
       } catch {}
       return;
     }
