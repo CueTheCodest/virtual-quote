@@ -240,6 +240,33 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
 .jc-note{color:var(--muted);font-size:13.5px;line-height:1.55;margin-top:14px}
 .jc-card .btn{margin-top:18px;text-decoration:none;display:inline-flex;align-items:center}
 @media print{.joincover{display:none !important}}
+
+/* ---------- camera assist + measurement module ---------- */
+.cam-btn{display:inline-flex;align-items:center;gap:7px}
+#camVideo{width:100%;border-radius:12px;background:#0d1420;display:block}
+.photostrip{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.photostrip img{width:86px;height:64px;object-fit:cover;border-radius:9px;border:2px solid var(--line);cursor:zoom-in}
+.meas-overlay .jc-card{max-width:560px;text-align:left}
+.meas-q{font-size:16px;font-weight:800;line-height:1.4;margin:6px 0 4px}
+.meas-sub{font-size:12.5px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.meas-opts{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.meas-opts button{border:2px solid var(--line);background:var(--surface2);color:var(--ink);border-radius:11px;padding:10px 12px;font-weight:700;font-size:14px;text-align:left}
+.meas-opts button.active{border-color:var(--amber);background:var(--amber-bg)}
+.meas-num{display:flex;gap:8px;margin-top:12px;align-items:center}
+.meas-num input{flex:1;min-height:46px;border:2px solid var(--line);border-radius:11px;background:var(--surface2);color:var(--ink);font:inherit;font-size:16px;font-weight:700;padding:9px 12px}
+.meas-num .unit{font-weight:800;color:var(--muted);font-size:14px;white-space:nowrap}
+.meas-methods{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.meas-methods button{flex:1;min-width:110px;border:2px solid var(--line);background:var(--surface2);color:var(--ink);border-radius:11px;padding:9px 10px;font-weight:700;font-size:12.5px}
+.meas-methods button.active{border-color:var(--violet);background:var(--violet-bg)}
+.meas-photo{margin-top:12px;font-size:13px;color:var(--muted)}
+.meas-photo input{display:none}
+.meas-verdicts{margin-top:14px;border-top:1px dashed var(--line);padding-top:12px;display:grid;gap:7px}
+.mv-row{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;align-items:baseline}
+.mv-row .mv-val{font-weight:800}
+.mv-pass{color:#0a7a4b;font-weight:800}
+.mv-fail{color:#b23c17;font-weight:800}
+.mv-info{color:var(--muted)}
+.meas-done{margin-top:14px;border-top:1px dashed var(--line);padding-top:12px;font-size:14px;line-height:1.55}
 @media print{
   .wrap{display:none !important}
   #printSheet{display:block !important;position:static !important;overflow:visible;background:#fff;padding:0}
@@ -759,6 +786,25 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
   </div>
 </div>
 
+<div class="joincover meas-overlay" id="camCover" hidden>
+  <div class="jc-card">
+    <div class="jc-title">Show with camera</div>
+    <div class="jc-note" id="camNote">Line it up and tap capture — the photo goes straight to the rep's screen, attached to this question.</div>
+    <video id="camVideo" autoplay playsinline muted></video>
+    <div class="qnav" style="margin-top:14px">
+      <button class="btn" id="camCancel">Cancel</button>
+      <span class="spacer"></span>
+      <button class="btn primary" id="camShot">Capture photo</button>
+    </div>
+  </div>
+</div>
+
+<div class="joincover meas-overlay" id="measCover" hidden>
+  <div class="jc-card">
+    <div id="measBody"></div>
+  </div>
+</div>
+
 <section id="printSheet" aria-label="Printable build summary">
   <div class="sheet-tools">
     <button class="btn" id="sheetBack">← Back to the build</button>
@@ -1122,6 +1168,8 @@ var cur = 0, outage = false, finished = false, cameFromPotp = false;
 var carriedGaps = [];   // gap labels carried from a POTP session into the virtual
 var skipped = {};       // rep-skipped questions — still open items, never dropped
 var inHome = false;     // rep marked the outcome as an in-home booking
+var photos = {};        // stepId -> [dataURL...] camera-assist photos, synced live
+var meas = null;        // measurement module state (guided spot walk)
 var sheetLink = "";     // rep-pasted customer link, woven into the print-out and the email
 
 function steps(){
@@ -1194,6 +1242,23 @@ function specFor(id){
   if(hard[id]!==undefined) return hard[id]==="dk" ? "To confirm" : hard[id];
   return "";
 }
+
+/* questions where the customer can show a photo instead of describing it —
+   nameplate, panel, gas meter, and placement questions */
+var CAM_STEPS = {lra:1, acTon:1, acTon2:1, spaces:1, service:1, gasbtu:1, gasline:1, meterpanel:1, clearance:1, pad:1};
+/* questions that can open the guided measurement module */
+var MEAS_ENTRY = {pad:1, meterpanel:1, clearance:1, gasline:1, flood:1};
+/* the guided measurements, one at a time, in plain words. wallClear and
+   winDist carry the code minimums; fit is a choice; the runs are recorded */
+var MEAS_LIST = [
+  {id:"wallClear", short:"wall clearance", ask:"From the candidate spot, measure the distance to the house wall or structure — in inches.", unit:"in", min:18, minLabel:"18 in minimum"},
+  {id:"winDist", short:"windows / doors / vents", ask:"From the candidate spot, measure the distance to the nearest window, door, or vent — in feet.", unit:"ft", min:5, minLabel:"5 ft minimum"},
+  {id:"meterPanel", short:"meter-to-panel run", ask:"Measure the run from the gas meter to the electrical panel — in feet.", unit:"ft"},
+  {id:"gasRun", short:"gas run", ask:"Measure how far the gas line has to run to reach the spot — in feet.", unit:"ft"},
+  {id:"fit", short:"fit of the spot", ask:"Does the generator footprint fit the spot, with room left to service it?", opts:["Fits with room","Fits tight","Doesn't fit"]}
+];
+var MAX_SPOTS = 4;
+var METHOD_LABEL = {phone:"Phone measure tool", tape:"Tape measure", photo:"Photo estimate"};
 
 /* the base the generator sits on — driven by the flood-zone answer (Part 4)
    and the siting answer (pad step). Three states: ground pad, elevated
@@ -1495,8 +1560,10 @@ function renderFlow(){
       '<p class="qtext">Your rep is on the technical details.</p>'+
       '<p class="qhelp">This part stays on the rep\'s screen — the picture and the still-needed list update live as they confirm things. Anything you can answer yourself is fair game on your screen.</p>'+
       '<div class="note"><b>Live session '+LS.code+'</b> — both screens show the same build.</div>'+
+      '<div id="assistRow"></div>'+
       '<div class="qnav"><button class="btn" id="qBack" '+(cur===0?"disabled":"")+'>← Back</button><span class="spacer"></span>'+
       '<button class="btn primary" id="qNext" '+(answered(s.id)?"":"disabled")+'>'+(cur===list.length-1 ? "Finish →" : "Next →")+'</button></div>';
+    var par = card.querySelector("#assistRow"); if(par){ par.innerHTML = assistRowHTML(s); wireAssist(card, s); }
     card.querySelector("#qBack").addEventListener("click", function(){ if(cur>0){ cur--; renderFlow(); } });
     card.querySelector("#qNext").addEventListener("click", function(){ if(!answered(s.id)) return; advance(); });
     return;
@@ -1518,6 +1585,7 @@ function renderFlow(){
     '<p class="qhelp">'+help+'</p>'+
     '<div id="qBody"></div>'+
     '<div class="whybox" id="whyBox"></div>'+
+    '<div id="assistRow"></div>'+
     '<div class="qnav"><button class="btn" id="qBack" '+(cur===0?"disabled":"")+'>← Back</button>'+
     (!isCustomerView() && !answered(s.id) ? '<button class="btn" id="qSkip">Skip</button>' : '')+
     '<span class="spacer"></span>'+
@@ -1530,6 +1598,7 @@ function renderFlow(){
   card.querySelector("#qNext").addEventListener("click", function(){ advance(); });
   var qsk = card.querySelector("#qSkip");
   if(qsk) qsk.addEventListener("click", function(){ skipped[s.id] = true; advance(); });
+  var ar = card.querySelector("#assistRow"); if(ar){ ar.innerHTML = assistRowHTML(s); wireAssist(card, s); }
   updateNextState(s);
 }
 function updateNextState(s){
@@ -1751,6 +1820,195 @@ function buildQuestionBody(s, box){
 /* re-render the question body in place (composite steps) without losing scroll */
 function renderFlowSoft(s){ renderFlow(); renderDiagram(); renderSummary(); }
 
+/* ================= camera assist + guided measurement ================= */
+function assistRowHTML(s){
+  var h = "";
+  if(isCustomerView() && CAM_STEPS[s.id]) h += '<button class="btn cam-btn" id="camBtn">📷 Show with camera</button>';
+  if(MEAS_ENTRY[s.id]) h += '<button class="btn" id="measBtn">📏 Guided measurement</button>';
+  return h;
+}
+function wireAssist(card, s){
+  var cb = card.querySelector("#camBtn"); if(cb) cb.addEventListener("click", function(){ openCamera(s.id); });
+  var mb = card.querySelector("#measBtn"); if(mb) mb.addEventListener("click", openMeas);
+  if(photos[s.id] && photos[s.id].length){
+    var strip = document.createElement("div"); strip.className = "photostrip";
+    photos[s.id].forEach(function(u){ var im = document.createElement("img"); im.src = u; im.alt = "Photo for this question"; strip.appendChild(im); });
+    card.querySelector("#assistRow").appendChild(strip);
+  }
+}
+
+/* ---- camera: photo-first capture, lands on the rep's screen via state sync ---- */
+var camStream = null, camStep = null;
+function openCamera(sid){
+  camStep = sid;
+  document.getElementById("camNote").textContent = "Line it up and tap capture — the photo goes straight to the rep's screen, attached to this question.";
+  document.getElementById("camShot").disabled = false;
+  document.getElementById("camCover").hidden = false;
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    document.getElementById("camNote").textContent = "This browser can't open a camera here — describe it to the rep instead.";
+    document.getElementById("camShot").disabled = true;
+    return;
+  }
+  navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false}).then(function(st){
+    camStream = st;
+    document.getElementById("camVideo").srcObject = st;
+  }).catch(function(){
+    document.getElementById("camNote").textContent = "Camera isn't available — check the permission prompt, or describe it to the rep instead.";
+    document.getElementById("camShot").disabled = true;
+  });
+}
+function closeCamera(){
+  if(camStream){ try{ camStream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){} camStream = null; }
+  document.getElementById("camVideo").srcObject = null;
+  document.getElementById("camCover").hidden = true;
+}
+function capturePhoto(){
+  var v = document.getElementById("camVideo");
+  if(!camStream || !v.videoWidth) return;
+  var scale = Math.min(1, 900/v.videoWidth);
+  var c = document.createElement("canvas");
+  c.width = Math.round(v.videoWidth*scale); c.height = Math.round(v.videoHeight*scale);
+  c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+  if(!photos[camStep]) photos[camStep] = [];
+  photos[camStep].push(c.toDataURL("image/jpeg", .72));
+  queueState();
+  closeCamera();
+  renderFlow();
+}
+document.getElementById("camCancel").addEventListener("click", closeCamera);
+document.getElementById("camShot").addEventListener("click", capturePhoto);
+
+/* ---- guided measurement: one reading at a time, stamped with how it was
+   taken; verdicts render on the rep screen only ---- */
+var measDraft = null;
+function openMeas(){
+  meas = {spots:[{readings:{}}], cur:0, mi:0, done:false, placement:null};
+  measDraft = {};
+  queueState();
+  document.getElementById("measCover").hidden = false;
+  renderMeas();
+}
+function closeMeas(){ meas = null; measDraft = null; document.getElementById("measCover").hidden = true; queueState(); }
+function measSpot(){ return meas.spots[meas.cur]; }
+function readingPass(mid, r){
+  if(!r) return null;
+  if(mid==="wallClear") return parseFloat(r.v)>=18;
+  if(mid==="winDist") return parseFloat(r.v)>=5;
+  if(mid==="fit") return r.v!=="Doesn't fit";
+  return null;
+}
+function spotVerdict(sp){
+  var rs = sp.readings;
+  if(!rs.wallClear || !rs.winDist || !rs.fit) return null;
+  return (readingPass("wallClear",rs.wallClear) && readingPass("winDist",rs.winDist) && readingPass("fit",rs.fit)) ? "pass" : "fail";
+}
+function measStamp(r){ return r.m==="phone" ? "phone measure tool" : r.m==="tape" ? "tape measure" : r.m==="photo" ? "photo estimate" : ""; }
+function measSpotText(sp, i){
+  var outcome = meas.placement===i ? "selected as placement" : (spotVerdict(sp)==="fail" ? "did not work" : "unfinished");
+  var parts = MEAS_LIST.map(function(m){ var r = sp.readings[m.id]; return r ? m.short+" "+r.v+(m.unit||"")+" ("+measStamp(r)+")" : null; }).filter(Boolean);
+  return "Spot "+(i+1)+" — "+(parts.length ? parts.join(" · ") : "no readings")+" — "+outcome;
+}
+function renderMeas(){
+  var body = document.getElementById("measBody");
+  if(!meas){ body.innerHTML = ""; return; }
+  var iv = document.getElementById("measVal");
+  if(iv && measDraft && iv.value!=="") measDraft.v = iv.value;   /* keep typed number across re-renders */
+  var cust = isCustomerView();
+  var sp = measSpot();
+  var h = '<div class="meas-sub">Guided measurement</div>'+
+    '<div class="jc-title" style="font-size:19px;margin-top:4px">'+(meas.done ? "Measurement log" : "Spot "+(meas.cur+1))+'</div>';
+  if(meas.done){
+    h += '<div class="meas-done">'+(meas.placement!==null && meas.placement!==undefined
+      ? '<b>Spot '+(meas.placement+1)+' is the placement.</b> It met the measured minimums — every reading and its method are on the build.'
+      : '<b>All candidate spots checked.</b> Every attempt stays on the build as the in-home agenda — nothing was erased.')+'</div>'+
+      '<div class="qnav" style="margin-top:14px"><button class="btn primary" id="measClose" style="width:100%">Done</button></div>';
+  } else if(meas.mi < MEAS_LIST.length){
+    var m = MEAS_LIST[meas.mi];
+    h += '<div class="meas-q">'+m.ask+'</div>'+
+      '<div class="meas-sub">'+m.short+(m.minLabel ? " · "+m.minLabel : "")+'</div>';
+    if(m.opts){
+      h += '<div class="meas-opts">'+m.opts.map(function(o){ return '<button data-v="'+o+'" class="'+(measDraft.v===o?"active":"")+'">'+o+'</button>'; }).join("")+"</div>";
+    } else {
+      h += '<div class="meas-num"><input id="measVal" type="number" inputmode="decimal" step="any" placeholder="e.g. 24"><span class="unit">'+m.unit+'</span></div>';
+    }
+    h += '<div class="meas-methods">'+["phone","tape","photo"].map(function(k){ return '<button data-m="'+k+'" class="'+(measDraft.m===k?"active":"")+'">'+METHOD_LABEL[k]+'</button>'; }).join("")+"</div>"+
+      '<div class="meas-photo"><label class="btn" style="padding:7px 12px;font-size:13px">Attach a photo<input type="file" id="measPhoto" accept="image/*" hidden></label> <span id="measPhotoNote">'+(measDraft.p?"photo attached":"")+'</span></div>'+
+      '<div class="qnav" style="margin-top:14px"><button class="btn" id="measCancel">Cancel</button><span class="spacer"></span><button class="btn primary" id="measSave">Save reading →</button></div>'+
+      '<div class="note" id="measWarn" style="display:none"></div>';
+  } else {
+    /* all five readings in — the verdict phase */
+    var v = spotVerdict(sp);
+    h += '<div class="meas-sub">Spot '+(meas.cur+1)+' — all measurements in</div>';
+    if(!cust){
+      h += '<div class="meas-verdicts">'+MEAS_LIST.map(function(mm){
+        var r = sp.readings[mm.id], p = readingPass(mm.id, r);
+        return '<div class="mv-row"><span>'+mm.short+'</span><span class="mv-val">'+(r ? r.v+(mm.unit||"") : "—")+'</span><span class="'+(p===true?"mv-pass":p===false?"mv-fail":"mv-info")+'">'+(p===true?"pass":p===false?"fail":"recorded")+'</span></div>';
+      }).join("")+"</div>";
+      if(v) h += '<div class="meas-done" style="font-weight:800;color:'+(v==="pass"?"#0a7a4b":"#b23c17")+'">Spot '+(meas.cur+1)+' '+(v==="pass" ? "passes the measured minimums." : "does not pass — it needs another spot.")+'</div>';
+    } else {
+      h += '<div class="meas-done">Your measurements are recorded. The rep reviews them — there is no pass or fail on your end.</div>';
+    }
+    h += '<div class="qnav" style="margin-top:14px">';
+    if(!cust && v==="fail" && meas.cur < MAX_SPOTS-1) h += '<button class="btn" id="measNext">This spot fails — try Spot '+(meas.cur+2)+' →</button>';
+    if(!cust && v==="fail" && meas.cur >= MAX_SPOTS-1) h += '<button class="btn" id="measDone">Spots exhausted — finish</button>';
+    if(!cust && v==="pass") h += '<button class="btn primary" id="measPass">Spot '+(meas.cur+1)+' passes — set as placement</button>';
+    if(cust) h += '<button class="btn primary" id="measClose2">Done</button>';
+    h += '</div>';
+  }
+  body.innerHTML = h;
+  var iv2 = document.getElementById("measVal"); if(iv2 && measDraft.v) iv2.value = measDraft.v;
+  /* wiring */
+  var mc = document.getElementById("measCancel") || document.getElementById("measClose") || document.getElementById("measClose2");
+  if(mc) mc.addEventListener("click", closeMeas);
+  body.querySelectorAll(".meas-opts button").forEach(function(b){
+    b.addEventListener("click", function(){ measDraft.v = b.dataset.v; b.parentNode.querySelectorAll("button").forEach(function(x){ x.classList.toggle("active", x===b); }); });
+  });
+  body.querySelectorAll(".meas-methods button").forEach(function(b){
+    b.addEventListener("click", function(){ measDraft.m = b.dataset.m; b.parentNode.querySelectorAll("button").forEach(function(x){ x.classList.toggle("active", x===b); }); });
+  });
+  var mp = document.getElementById("measPhoto");
+  if(mp) mp.addEventListener("change", function(){
+    var f = mp.files && mp.files[0]; if(!f) return;
+    var rd = new FileReader();
+    rd.onload = function(){
+      var img = new Image();
+      img.onload = function(){
+        var scale = Math.min(1, 900/img.width);
+        var c = document.createElement("canvas");
+        c.width = Math.round(img.width*scale); c.height = Math.round(img.height*scale);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        measDraft.p = c.toDataURL("image/jpeg", .72);
+        var n = document.getElementById("measPhotoNote"); if(n) n.textContent = "photo attached";
+      };
+      img.src = rd.result;
+    };
+    rd.readAsDataURL(f);
+  });
+  var ms = document.getElementById("measSave");
+  if(ms) ms.addEventListener("click", function(){
+    var mm = MEAS_LIST[meas.mi];
+    var rv = (document.getElementById("measVal")||{}).value;
+    var val = mm.opts ? measDraft.v : (rv==="" || rv==null ? parseFloat(measDraft.v) : parseFloat(rv));
+    var warn = document.getElementById("measWarn");
+    if(mm.opts ? !val : !(val>=0)){ if(warn){ warn.style.display=""; warn.textContent="Enter the reading first — a number"+(mm.unit?" in "+mm.unit:"")+"."; } return; }
+    if(!measDraft.m){ if(warn){ warn.style.display=""; warn.textContent="Pick how it was measured — the stamp travels with the number."; } return; }
+    measSpot().readings[mm.id] = {v: mm.opts ? val : val, m: measDraft.m, p: measDraft.p || null};
+    meas.mi++; measDraft = {};
+    queueState(); renderMeas();
+  });
+  var mn = document.getElementById("measNext");
+  if(mn) mn.addEventListener("click", function(){ meas.spots.push({readings:{}}); meas.cur++; meas.mi = 0; measDraft = {}; queueState(); renderMeas(); });
+  var md = document.getElementById("measDone");
+  if(md) md.addEventListener("click", function(){ meas.done = true; queueState(); renderMeas(); });
+  var mph = document.getElementById("measPass");
+  if(mph) mph.addEventListener("click", function(){
+    meas.placement = meas.cur;
+    A.placement = "Spot "+(meas.cur+1)+" — measured";
+    meas.done = true;
+    queueState(); renderMeas(); renderSummary();
+  });
+}
+
 /* ================= finish ================= */
 function buildSpec(){
   var L = [];
@@ -1786,6 +2044,11 @@ function buildSpec(){
   Object.keys(HARD_LABELS).forEach(function(id){
     if(hard[id]!==undefined) L.push("• "+gapLabel(id)+": "+(hard[id]==="dk" ? "TO CONFIRM ON SITE" : hard[id]));
   });
+  if(meas && meas.spots && meas.spots.length){
+    L.push("");
+    L.push("PLACEMENT MEASUREMENTS:");
+    meas.spots.forEach(function(sp,i){ L.push("• "+measSpotText(sp,i)); });
+  }
   var gaps = currentGaps();
   if(gaps.length){
     L.push("");
@@ -1877,6 +2140,10 @@ function renderPrintSheet(){
       return '<li><span>'+L[0]+'</span><span>'+(L[1] ? L[2] : 'Not covered')+'</span></li>';
     }).join("")+'</ul>';
   }
+  if(meas && meas.spots && meas.spots.length){
+    h += '<h2>Placement measurements</h2><ul class="sh-list">'+meas.spots.map(function(sp,i){ return '<li><span>'+measSpotText(sp,i)+'</span></li>'; }).join("")+"</ul>"+
+      '<p class="sh-p">Each reading carries how it was taken — phone measure tool, tape, or photo estimate.</p>';
+  }
   var gaps = currentGaps();
   h += '<h2>Still needed</h2>';
   if(gaps.length){
@@ -1913,6 +2180,11 @@ function buildEmailText(){
     lm.items.forEach(function(it){ L.push("- "+it.name+": "+fmtW(it.run)+" running"); });
     L.push("Running load total: "+fmtW(lm.totalRun)+" · Peak when the AC starts: "+fmtW(lm.peak));
     L.push("Recommended generator size: "+lm.rec+" kW"+(answered("genKw") ? " · In this build: "+A.genKw+" kW" : ""));
+  }
+  if(meas && meas.spots && meas.spots.length){
+    L.push("");
+    L.push("PLACEMENT MEASUREMENTS");
+    meas.spots.forEach(function(sp,i){ L.push("- "+measSpotText(sp,i)); });
   }
   var gaps = currentGaps();
   L.push("");
@@ -1988,7 +2260,8 @@ document.getElementById("outageBtn").addEventListener("click", function(){
 });
 function resetAll(){
   A = {}; hard = {}; cur = 0; finished = false; cameFromPotp = false; carriedGaps = [];
-  skipped = {}; inHome = false;
+  skipped = {}; inHome = false; photos = {}; meas = null; measDraft = null;
+  document.getElementById("measCover").hidden = true;
   outage = false;
   document.getElementById("stage").classList.remove("outage");
   document.getElementById("utilX").style.display = "none";
@@ -2028,11 +2301,11 @@ var LS = {ws:null, code:null, role:null, applying:false, timer:null, myId:"", le
    from the first paint — before any state or hello arrives. */
 function isCustomerView(){ return LS.role==="customer"; }
 function sessionState(){
-  return {A:A, hard:hard, mode:mode, cur:cur, finished:finished, outage:outage, cameFromPotp:cameFromPotp, carriedGaps:carriedGaps, skipped:skipped, inHome:inHome};
+  return {A:A, hard:hard, mode:mode, cur:cur, finished:finished, outage:outage, cameFromPotp:cameFromPotp, carriedGaps:carriedGaps, skipped:skipped, inHome:inHome, photos:photos, meas:meas};
 }
 function hasLocalState(){
   return finished || cur>0 || cameFromPotp || outage || mode==="potp" ||
-    Object.keys(A).length>0 || Object.keys(hard).length>0;
+    Object.keys(A).length>0 || Object.keys(hard).length>0 || !!meas;
 }
 function queueState(){
   if(LS.applying || !LS.ws || LS.ws.readyState!==1) return;
@@ -2054,13 +2327,15 @@ function applyRemote(msg){
     carriedGaps = Array.isArray(s.carriedGaps) ? s.carriedGaps : [];
     skipped = s.skipped && typeof s.skipped==="object" ? s.skipped : {};
     inHome = !!s.inHome;
+    photos = s.photos && typeof s.photos==="object" ? s.photos : {};
+    meas = s.meas || null;
     paintMode();
     var list = steps();
     if(cur<0) cur = 0; if(cur>=list.length) cur = Math.max(0, list.length-1);
     document.getElementById("stage").classList.toggle("outage", outage);
     document.getElementById("utilX").style.display = outage ? "" : "none";
     document.getElementById("outageBtn").textContent = outage ? "↩ Restore utility power" : "⚡ Simulate an outage";
-    renderFlow(); renderDiagram(); renderSummary();
+    renderFlow(); renderDiagram(); renderSummary(); renderMeas();
   } finally { LS.applying = false; }
 }
 function liveLink(code){ return location.origin + "/session/" + code; }
