@@ -1971,11 +1971,12 @@ var LS = {ws:null, code:null, role:null, applying:false, timer:null, myId:"", le
 (function(){
   var m = location.pathname.match(/\/session\/([A-Za-z0-9]{4,12})/i) || location.search.match(/[?&]s=([A-Za-z0-9]{4,12})/i);
   LS.myId = "c"+Math.random().toString(36).slice(2)+Date.now().toString(36);
-  if(m) LS.pendingCode = m[1].toUpperCase();
+  if(m){ LS.pendingCode = m[1].toUpperCase(); LS.role = "customer"; }
 })();
 /* joined customer screens see plain-language labels only; the rep host and
-   every solo visit are the rep view */
-function isCustomerView(){ return LS.code!==null && LS.role==="customer"; }
+   every solo visit are the rep view. A /session/ URL is a customer join
+   from the first paint — before any state or hello arrives. */
+function isCustomerView(){ return LS.role==="customer"; }
 function sessionState(){
   return {A:A, hard:hard, mode:mode, cur:cur, finished:finished, outage:outage, cameFromPotp:cameFromPotp, carriedGaps:carriedGaps};
 }
@@ -2090,7 +2091,7 @@ document.getElementById("liveLeave").addEventListener("click", function(){
   LS.left = true;
   clearTimeout(LS.timer);
   if(LS.ws) try{ LS.ws.close(); }catch(e){}
-  LS.ws = null; LS.code = null;
+  LS.ws = null; LS.code = null; LS.role = null;
   document.getElementById("liveBar").hidden = true;
   var lb = document.getElementById("liveBtn"); if(lb) lb.style.display = "";
 });
