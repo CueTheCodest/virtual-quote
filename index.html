@@ -2482,8 +2482,11 @@ function updateNameGate(){
   var nc=document.getElementById("nameCover"); if(!nc) return;
   if(nameEditOpen) return;
   var show = nameGateWanted();
+  var wasHidden = nc.hidden;
   nc.hidden = !show;
-  if(show) configureNameCard("gate");
+  /* only (re)configure on the hidden→shown transition — a remote state
+     update must not wipe a half-typed name */
+  if(show && wasHidden) configureNameCard("gate");
 }
 function customerNameLine(){
   if(custName) return "Customer: "+custName;
@@ -2576,9 +2579,10 @@ function connectLive(code, role){
       LS.gotSnapshot = true;
       if(msg.state) applyRemote(msg);
       var jc = document.getElementById("joinCover"); if(jc) jc.hidden = true;
+      updateNameGate();   /* an empty room sends no state — the gate still has to evaluate */
       return;
     }
-    if(msg.type==="state"){ applyRemote(msg); var jc2 = document.getElementById("joinCover"); if(jc2) jc2.hidden = true; }
+    if(msg.type==="state"){ applyRemote(msg); var jc2 = document.getElementById("joinCover"); if(jc2) jc2.hidden = true; updateNameGate(); }
   };
   ws.onclose = function(){
     if(LS.left || LS.code!==code) return;
