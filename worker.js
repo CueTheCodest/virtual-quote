@@ -41,6 +41,15 @@ export default {
       return new Response("could not allocate a session code", { status: 503 });
     }
 
+    // The rep's session list reads a room's stored state without joining it.
+    if (url.pathname === "/api/state" && request.method === "GET") {
+      const code = (url.searchParams.get("code") || "").toUpperCase();
+      if (!/^[A-Z0-9]{4,12}$/.test(code)) {
+        return new Response("bad session code", { status: 400 });
+      }
+      return sessionStub(env, code).fetch("https://session/state");
+    }
+
     // Either side joins the room's WebSocket.
     if (url.pathname === "/api/ws") {
       const code = (url.searchParams.get("code") || "").toUpperCase();
@@ -79,6 +88,12 @@ export class BuildSession {
       const { code } = await request.json();
       await this.ctx.storage.put("code", code);
       return Response.json({ exists: false });
+    }
+
+    if (url.pathname === "/state") {
+      await this.loadState();
+      const exists = !!(await this.ctx.storage.get("code"));
+      return Response.json({ exists, state: this.state });
     }
 
     if (request.headers.get("Upgrade") !== "websocket") {

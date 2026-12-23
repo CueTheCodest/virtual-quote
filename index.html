@@ -257,6 +257,20 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
 .meas-num{display:flex;gap:8px;margin-top:12px;align-items:center}
 .nm-input{width:100%;min-height:50px;border:2px solid var(--line);border-radius:12px;background:var(--surface2);color:var(--ink);font:inherit;font-size:17px;font-weight:700;padding:10px 14px;margin-top:16px;text-align:center}
 .livebar .lname{white-space:nowrap}
+/* ---------- rep session list ---------- */
+.sess-card{margin-top:16px}
+.sess-strip{width:100%;display:flex;align-items:center;gap:10px;background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font:inherit;font-weight:800;font-size:14px;color:var(--ink);cursor:pointer;text-align:left}
+.sess-strip .chev{margin-left:auto;color:var(--muted);transition:transform .15s}
+.sess-card.open .sess-strip .chev{transform:rotate(90deg)}
+.sess-count{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--muted);font-weight:600}
+.sess-card.closed .sess-list,.sess-card.closed .sess-note{display:none}
+.sess-list{display:grid;gap:8px;margin-top:8px}
+.sess-row{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.sess-main{flex:1;min-width:0;background:none;border:none;text-align:left;font:inherit;cursor:pointer;color:var(--ink);padding:0}
+.sess-main b{display:block;font-size:14px}
+.sess-meta{display:block;font-size:12px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sess-resend{flex:none}
+.sess-note{margin-top:8px;background:var(--blue-bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
 .ziprow{display:flex;gap:8px;margin-top:6px}
 .ziprow input{flex:1;min-height:48px;border:2px solid var(--line);border-radius:12px;background:var(--surface2);color:var(--ink);font:inherit;font-size:17px;font-weight:700;padding:9px 14px;letter-spacing:.08em}
 .meas-num input{flex:1;min-height:46px;border:2px solid var(--line);border-radius:11px;background:var(--surface2);color:var(--ink);font:inherit;font-size:16px;font-weight:700;padding:9px 12px}
@@ -781,6 +795,14 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
       </section>
     </div>
   </div>
+
+  <section class="card sess-card closed" id="sessCard" hidden>
+    <button class="sess-strip" id="sessStrip" type="button">
+      <span>Sessions</span><span class="sess-count" id="sessCount"></span><span class="chev">▸</span>
+    </button>
+    <div class="sess-list" id="sessList"></div>
+    <div class="sess-note" id="sessNote" hidden></div>
+  </section>
 
   <p class="foot" id="footText">A scope picture for the conversation — it shows what's in the build and what each piece does. The questions cover everything the final quote needs, so the finished build drops straight into it. Final sizing is confirmed on site: load calculation, gas pressure, and panel condition decide the finished spec.</p>
 </div>
@@ -2422,6 +2444,7 @@ function paintName(){
   var seg = document.querySelector(".modeseg"); if(seg) seg.setAttribute("aria-label", cust ? "Mode" : "Build-out mode");
   var mr = document.getElementById("modeRehash");
   if(mr) mr.innerHTML = (cust ? "Rehash" : "Rehash build-out")+"<small>Full questionnaire · builds the accurate quote · runs the virtual appointment</small>";
+  var sc = document.getElementById("sessCard"); if(sc) sc.hidden = cust;
   var ln = document.getElementById("liveName");
   if(ln){
     ln.hidden = !LS.code;
@@ -2493,8 +2516,104 @@ function customerNameLine(){
   if(LS.code && !isCustomerView()) return "Customer: name not entered";
   return null;
 }
+function escH(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+/* ---------- rep session list ----------
+   Sessions this browser has hosted, persisted in localStorage; progress
+   is read live from each room's stored state via /api/state. */
+var sessCache = {};
+var sessOpen = false;
+function sessionList(){
+  try{ var l = JSON.parse(localStorage.getItem("bldSessions")||"[]"); return Array.isArray(l)?l:[]; }catch(e){ return []; }
+}
+function recordSession(code){
+  try{
+    var l = sessionList().filter(function(c){ return c!==code; });
+    l.unshift(code);
+    localStorage.setItem("bldSessions", JSON.stringify(l.slice(0,25)));
+  }catch(e){}
+}
+function timeAgo(ts){
+  if(!ts) return "";
+  var s = Math.max(0, Math.floor((Date.now()-ts)/1000));
+  if(s<60) return "just now";
+  var m = Math.floor(s/60); if(m<60) return m+"m ago";
+  var h = Math.floor(m/60); if(h<24) return h+"h ago";
+  return Math.floor(h/24)+"d ago";
+}
+/* progress for a session we are NOT joined to — borrow the live globals
+   for the duration of the calculation, then put them back */
+function progressFor(st){
+  if(!st || typeof st!=="object") return "—";
+  if(st.finished) return "Completed";
+  var sA=A, sH=hard, sM=mode;
+  try{
+    A = st.A||{}; hard = st.hard||{}; mode = st.mode==="potp" ? "potp" : "rehash";
+    var list = steps();
+    var n = Math.min((parseInt(st.cur)||0)+1, list.length||1);
+    var x = 0; list.forEach(function(s){ if(answered(s.id)) x++; });
+    return "On question "+n+" of "+list.length+" · "+x+" answered";
+  } finally { A=sA; hard=sH; mode=sM; }
+}
+function sessRowHTML(code){
+  var c = sessCache[code];
+  var st = c && c.exists ? c.state : null;
+  var nm = st && st.custName ? st.custName : "name not entered";
+  var br = st && st.A && st.A.zip ? branchFor(st.A.zip) : null;
+  var prog = !c ? "checking…" : (c.exists ? progressFor(st) : "session unavailable");
+  var act = st && st.ts ? " · active "+timeAgo(st.ts) : "";
+  return '<div class="sess-row" data-code="'+code+'">'+
+    '<button class="sess-main" type="button"><b>'+escH(nm)+'</b>'+
+    '<span class="sess-meta"><code>'+code+'</code>'+(br?' · '+escH(br):'')+' · '+prog+act+'</span></button>'+
+    '<button class="btn sess-resend" type="button">Resend link</button></div>';
+}
+function renderSessionList(){
+  var card = document.getElementById("sessCard"); if(!card) return;
+  card.hidden = isCustomerView();
+  if(card.hidden) return;
+  var codes = sessionList();
+  document.getElementById("sessCount").textContent = codes.length ? codes.length+" session"+(codes.length>1?"s":"") : "";
+  var list = document.getElementById("sessList");
+  if(!codes.length){
+    list.innerHTML = '<div class="sess-meta" style="padding:6px 4px">No live sessions from this browser yet — start one above.</div>';
+    return;
+  }
+  list.innerHTML = codes.map(sessRowHTML).join("");
+  list.querySelectorAll(".sess-row").forEach(function(row){
+    var code = row.dataset.code;
+    row.querySelector(".sess-main").addEventListener("click", function(){ connectLive(code, "rep"); });
+    row.querySelector(".sess-resend").addEventListener("click", function(){
+      var st = sessCache[code] && sessCache[code].state;
+      var nm = st && st.custName ? st.custName : "";
+      var link = liveLink(code);
+      var msg = nm ? "Hi "+nm+", here's your Virtual Quote link again: "+link+" — it picks up right where we left off."
+                  : "Hi, here's your Virtual Quote link again: "+link+" — it picks up right where we left off.";
+      var note = document.getElementById("sessNote");
+      note.hidden = false; note.textContent = msg;
+      if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).catch(function(){});
+      else { try{ var t=document.createElement("textarea"); t.value=link; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); }catch(e){} }
+    });
+  });
+}
+async function refreshSessionList(){
+  if(isCustomerView()) return;
+  var codes = sessionList();
+  if(!codes.length){ sessCache = {}; renderSessionList(); return; }
+  codes.forEach(function(code){
+    if(LS.code===code) sessCache[code] = {exists:true, state:sessionState()};
+  });
+  var todo = codes.filter(function(c){ return LS.code!==c; });
+  await Promise.all(todo.map(async function(code){
+    try{
+      var r = await fetch("/api/state?code="+encodeURIComponent(code));
+      if(r.ok){ var j = await r.json(); sessCache[code] = {exists:!!j.exists, state:j.state||null}; }
+      else sessCache[code] = {exists:false, state:null};
+    }catch(e){ /* keep the last known snapshot */ }
+  }));
+  renderSessionList();
+}
 function sessionState(){
-  return {A:A, hard:hard, mode:mode, cur:cur, finished:finished, outage:outage, cameFromPotp:cameFromPotp, carriedGaps:carriedGaps, skipped:skipped, inHome:inHome, photos:photos, meas:meas, custName:custName};
+  return {A:A, hard:hard, mode:mode, cur:cur, finished:finished, outage:outage, cameFromPotp:cameFromPotp, carriedGaps:carriedGaps, skipped:skipped, inHome:inHome, photos:photos, meas:meas, custName:custName, ts:Date.now()};
 }
 function hasLocalState(){
   return finished || cur>0 || cameFromPotp || outage || mode==="potp" ||
@@ -2553,9 +2672,10 @@ function joinCoverError(){
 }
 function connectLive(code, role){
   LS.code = code; LS.role = role; LS.left = false;
-  if(role==="rep"){ try{ localStorage.setItem("bldLastSession", code); }catch(e){} }
+  if(role==="rep"){ recordSession(code); try{ localStorage.setItem("bldLastSession", code); }catch(e){} }
   showLiveBar(role, code);
   paintName();
+  refreshSessionList();
   var proto = location.protocol==="https:" ? "wss:" : "ws:";
   var ws = new WebSocket(proto+"//"+location.host+"/api/ws?code="+encodeURIComponent(code));
   LS.ws = ws;
@@ -2634,10 +2754,20 @@ document.getElementById("nmAlt").addEventListener("click", function(){
 });
 document.getElementById("nmInput").addEventListener("keydown", function(e){ if(e.key==="Enter") saveName(); });
 document.getElementById("liveName").addEventListener("click", openNameEdit);
+document.getElementById("sessStrip").addEventListener("click", function(){
+  sessOpen = !sessOpen;
+  var card = document.getElementById("sessCard");
+  card.classList.toggle("open", sessOpen);
+  card.classList.toggle("closed", !sessOpen);
+  if(sessOpen) refreshSessionList();
+});
 
 /* ================= init — bone dry ================= */
 setMode("rehash");
 paintName();
+renderSessionList();
+refreshSessionList();
+setInterval(function(){ if(!isCustomerView()) refreshSessionList(); }, 30000);
 if(LS.pendingCode){
   document.getElementById("jcCode").textContent = LS.pendingCode;
   connectLive(LS.pendingCode, "customer");
