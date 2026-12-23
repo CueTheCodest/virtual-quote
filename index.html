@@ -1548,6 +1548,8 @@ function renderSummary(){
   renderPrintSheet();
   paintName();
   updateNameGate();
+  noteLocalSession();
+  if(sessOpen) renderSessionList();
 }
 
 /* skipped items read "Skipped" on the rep screen; the customer screen
@@ -2555,6 +2557,27 @@ function progressFor(st){
     return "On question "+n+" of "+list.length+" · "+x+" answered";
   } finally { A=sA; hard=sH; mode=sM; }
 }
+/* how complete a stored session state is — used to merge so a list entry
+   only ever moves toward MORE complete data, never an emptier local copy */
+function stateScore(st){
+  if(!st || typeof st!=="object") return -1;
+  var sA = st.A||{}, sH = st.hard||{}, n = 0;
+  for(var k in sA) if(sA[k]!==undefined && sA[k]!==null && sA[k]!=="") n++;
+  for(var k2 in sH) if(sH[k2]!==undefined) n++;
+  return n + (st.finished?1000:0) + (st.custName?5:0) + (sA.zip?2:0) + (st.meas?3:0);
+}
+function richerState(a, b){
+  return stateScore(a) >= stateScore(b) ? a : b;
+}
+/* the connected session's freshest truth is local — but during the rejoin
+   gap local is bone-dry while the room already has a full build, so merge
+   against whatever the list last fetched instead of overwriting it */
+function noteLocalSession(){
+  if(!LS.code) return;
+  var local = sessionState();
+  var prev = sessCache[LS.code] && sessCache[LS.code].state;
+  sessCache[LS.code] = {exists:true, state: richerState(local, prev)};
+}
 function sessRowHTML(code){
   var c = sessCache[code];
   var st = c && c.exists ? c.state : null;
@@ -2582,7 +2605,8 @@ function renderSessionList(){
   list.querySelectorAll(".sess-row").forEach(function(row){
     var code = row.dataset.code;
     row.querySelector(".sess-main").addEventListener("click", function(){ connectLive(code, "rep"); });
-    row.querySelector(".sess-resend").addEventListener("click", function(){
+    var srb = row.querySelector(".sess-resend");
+    srb.addEventListener("click", function(){
       var st = sessCache[code] && sessCache[code].state;
       var nm = st && st.custName ? st.custName : "";
       var link = liveLink(code);
@@ -2592,6 +2616,8 @@ function renderSessionList(){
       note.hidden = false; note.textContent = msg;
       if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).catch(function(){});
       else { try{ var t=document.createElement("textarea"); t.value=link; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); }catch(e){} }
+      var t0 = srb.textContent; srb.textContent = "Link copied ✓";
+      setTimeout(function(){ srb.textContent = t0; }, 1600);
     });
   });
 }
@@ -2600,7 +2626,7 @@ async function refreshSessionList(){
   var codes = sessionList();
   if(!codes.length){ sessCache = {}; renderSessionList(); return; }
   codes.forEach(function(code){
-    if(LS.code===code) sessCache[code] = {exists:true, state:sessionState()};
+    if(LS.code===code) noteLocalSession();
   });
   var todo = codes.filter(function(c){ return LS.code!==c; });
   await Promise.all(todo.map(async function(code){
