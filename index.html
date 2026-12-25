@@ -2068,13 +2068,17 @@ function wireAssist(card, s){
    play() (autoplay doesn't reliably fire for srcObject on Android Chrome),
    a watchdog catches a stream that never paints, and every failure path
    says so in words and offers the attach-photo button in the same sheet. */
-var camStream = null, camStep = null, camWatchdog = null, camProbeTimer = null, camAttempt = 0, camReq = 0;
+var camStream = null, camStep = null, camWatchdog = null, camProbeTimer = null, camAttempt = 0, camReq = 0, camDead = false;
 var CAM_MAX_ATTEMPTS = 2;
 function camNote(msg){ document.getElementById("camNote").textContent = msg; }
 function camFail(msg){
   camReq++;   /* invalidate any still-pending getUserMedia — a late resolve must not revive a failed sheet */
+  camDead = true;
   camNote(msg);
-  document.getElementById("camShot").disabled = true;
+  /* the primary action becomes the device camera — honest words stay,
+     the way forward is one tap */
+  var shot = document.getElementById("camShot");
+  shot.disabled = false; shot.textContent = "Open camera";
   document.getElementById("camLib").hidden = false;
   clearTimeout(camWatchdog); clearTimeout(camProbeTimer);
   if(camStream){ try{ camStream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){} camStream = null; }
@@ -2157,7 +2161,9 @@ function retryCam(){
 }
 function openCamSheet(note){
   camNote(note);
-  document.getElementById("camShot").disabled = false;
+  camDead = false;
+  var shot = document.getElementById("camShot");
+  shot.disabled = false; shot.textContent = "Capture photo";
   document.getElementById("camLib").hidden = true;
   document.getElementById("camCover").hidden = false;
   camAttempt = 0;
@@ -2184,8 +2190,11 @@ function closeCamera(){
   document.getElementById("camCover").hidden = true;
 }
 /* library attach for the question-camera path — same downscale as capture */
-function pickQuestionPhoto(){
+/* useCam adds capture="environment" — the OS opens its own camera app
+   and returns the shot through the same store path as a library pick */
+function pickQuestionPhoto(useCam){
   var inp = document.createElement("input"); inp.type="file"; inp.accept="image/*";
+  if(useCam) inp.setAttribute("capture","environment");
   inp.addEventListener("change", function(){
     var f = inp.files && inp.files[0]; if(!f) return;
     var rd = new FileReader();
@@ -2206,7 +2215,15 @@ function pickQuestionPhoto(){
   });
   inp.click();
 }
+/* dead viewfinder → the phone's own camera app, same store routes as
+   capture: catalog shots through catStorePhoto, question photos through
+   the question-photo downscale path */
+function openOSCamera(){
+  if(catPendingShot){ catPickLib(catPendingShot, true); closeCamera(); return; }
+  pickQuestionPhoto(true); closeCamera();
+}
 function capturePhoto(){
+  if(camDead){ openOSCamera(); return; }
   if(catPendingShot){ catCapture(); return; }
   var v = document.getElementById("camVideo");
   if(!camStream || !v.videoWidth) return;
@@ -2917,9 +2934,10 @@ function catShoot(sh){
   camStep = null;
   openCamSheet(sh.label+" — line it up and tap capture.");
 }
-function catPickLib(sh){
+function catPickLib(sh, useCam){
   catPendingShot = sh;
   var inp = document.createElement("input"); inp.type="file"; inp.accept="image/*";
+  if(useCam) inp.setAttribute("capture","environment");
   inp.addEventListener("change", function(){
     var f = inp.files && inp.files[0]; if(!f) return;
     var rd = new FileReader();
