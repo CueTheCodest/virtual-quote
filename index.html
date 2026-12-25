@@ -2775,30 +2775,53 @@ function maybeRenderOption(i){
   .then(function(res){ return res.json(); })
   .then(function(j){
     clearTimeout(to);
-    if(j && j.request_id){ r.req = j; r.submitError=false; queueState(); pollRender(i); }
-    else { r.state = "failed"; r.submitError = true; queueState(); }
-  }).catch(function(){ clearTimeout(to); r.state="failed"; r.submitError=true; queueState(); });
+    /* re-resolve: a customer state echo may have swapped cat while the
+       submit was in flight — only attach the request to a still-queued
+       render on the LIVE record, or the poll chain never starts */
+    var o2 = (ensureCat().options||[])[i];
+    if(!o2 || !o2.render || o2.render.state!=="queued") return;
+    if(j && j.request_id){ o2.render.req = j; o2.render.submitError=false; queueState(); pollRender(i); }
+    else { o2.render.state = "failed"; o2.render.submitError = true; queueState(); }
+  }).catch(function(){
+    clearTimeout(to);
+    var o3 = (ensureCat().options||[])[i];
+    if(o3 && o3.render && o3.render.state==="queued"){ o3.render.state="failed"; o3.render.submitError=true; queueState(); }
+  });
+}
+/* writes must land on the LIVE cat record — applyRemote can swap cat
+   mid-poll (a customer state echo), and a write to the captured option
+   object would vanish, killing the chain at "queued" forever */
+function setCatRender(i, val){
+  var o = (ensureCat().options||[])[i]; if(!o) return;
+  o.render = val; queueState(); renderFlow(); renderDiagram();
 }
 function pollRender(i){
-  var c = ensureCat(); var opt = c.options[i]; if(!opt||!opt.render||!opt.render.req) return;
+  var opt = (ensureCat().options||[])[i]; if(!opt||!opt.render||!opt.render.req) return;
   var req = opt.render.req;
   /* every attempt counts — a poll that can never succeed must end in the
      failure tag, never park at "queued" while fal reads Completed */
   opt.render.polls = (opt.render.polls||0)+1;
-  if(opt.render.polls > 60){ opt.render = {state:"failed"}; queueState(); renderFlow(); return; }
+  if(opt.render.polls > 60){ setCatRender(i,{state:"failed",dbg:"poll cap"}); return; }
   function rf(u){ return fetch("/api/render-fetch?u="+encodeURIComponent(u)); }
-  rf(req.status_url).then(function(r){ return r.json(); }).then(function(j){
+  rf(req.status_url).then(function(r){
+    opt.render.dbg = "status http "+r.status;
+    return r.json();
+  }).then(function(j){
+    opt.render.dbg = "fal "+(j&&j.status);
     if(j.status==="COMPLETED"){
-      rf(req.response_url).then(function(r){ return r.json(); }).then(function(j2){
+      rf(req.response_url).then(function(r){
+        opt.render.dbg = "result http "+r.status;
+        return r.json();
+      }).then(function(j2){
         var imgs = j2 && (j2.images || (j2.image ? [j2.image] : []));
         var url = imgs.length ? imgs[0].url : null;
-        opt.render = {state: url?"done":"failed", url:url};
-        queueState(); renderFlow(); renderDiagram();
-      }).catch(function(){ retryPoll(i); });
+        console.log("[vq render]", i, "landed:", !!url);
+        setCatRender(i, {state: url?"done":"failed", url:url, dbg:"landed"});
+      }).catch(function(){ opt.render.dbg="result fetch err"; retryPoll(i); });
     } else if(j.status==="FAILED"){
-      opt.render = {state:"failed"}; queueState(); renderFlow();
+      setCatRender(i,{state:"failed",dbg:"fal FAILED"});
     } else setTimeout(function(){ pollRender(i); }, 4000);
-  }).catch(function(){ retryPoll(i); });
+  }).catch(function(){ opt.render.dbg="poll err"; retryPoll(i); });
 }
 function retryPoll(i){
   setTimeout(function(){

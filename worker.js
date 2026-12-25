@@ -86,9 +86,15 @@ export default {
       if (!u.startsWith("https://queue.fal.run/")) return new Response("bad url", { status: 400 });
       const r = await fetch(u, { headers: { authorization: "Key " + env.FAL_KEY } });
       const t = await r.text();
+      /* instrumentation: wrangler tail shows exactly where the poll chain
+         is when a walk is running */
+      console.log("[render-fetch]", u.slice(0, 110), "->", r.status, t.slice(0, 120));
       return new Response(t, {
         status: r.status,
-        headers: { "content-type": r.headers.get("content-type") || "application/json" },
+        headers: {
+          "content-type": r.headers.get("content-type") || "application/json",
+          "x-fal-status": String(r.status),
+        },
       });
     }
 
