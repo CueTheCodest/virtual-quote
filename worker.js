@@ -62,8 +62,8 @@ export default {
       /* pro is the precision-editing tier — element-level swaps hold the
          shell. The allowlist keeps the proxy from being an open relay;
          pass model:"fal-ai/flux-kontext" to A/B against it. */
-      const MODELS = { "fal-ai/flux-kontext-pro": 1, "fal-ai/flux-kontext": 1 };
-      const model = MODELS[body.model] ? body.model : "fal-ai/flux-kontext-pro";
+      const MODELS = { "fal-ai/flux-pro/kontext": 1, "fal-ai/flux-kontext": 1 };
+      const model = MODELS[body.model] ? body.model : "fal-ai/flux-pro/kontext";
       const sub = await fetch("https://queue.fal.run/" + model, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: "Key " + env.FAL_KEY },

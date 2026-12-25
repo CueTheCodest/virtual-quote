@@ -2765,14 +2765,19 @@ function maybeRenderOption(i){
   if(r.state!=="idle") return;
   var shell = catShellPhoto(); if(!shell){ r.state="failed"; return; }
   r.state = "queued"; queueState();
-  if(typeof fetch!=="function"){ r.state="failed"; queueState(); return; }
-  fetch("/api/render", {method:"POST", headers:{"content-type":"application/json"},
+  if(typeof fetch!=="function"){ r.state="failed"; r.submitError=true; queueState(); return; }
+  /* queued may only mean a real request is in flight — a submit that
+     can't complete flips to failed words within the timeout, never parks */
+  var ctl = (typeof AbortController!=="undefined") ? new AbortController() : null;
+  var to = setTimeout(function(){ if(ctl) ctl.abort(); }, 25000);
+  fetch("/api/render", {method:"POST", headers:{"content-type":"application/json"}, signal: ctl?ctl.signal:undefined,
     body: JSON.stringify({image:shell, prompt:renderPromptFor(opt)})})
   .then(function(res){ return res.json(); })
   .then(function(j){
-    if(j && j.request_id){ r.req = j; queueState(); pollRender(i); }
-    else { r.state = "failed"; queueState(); }
-  }).catch(function(){ r.state="failed"; queueState(); });
+    clearTimeout(to);
+    if(j && j.request_id){ r.req = j; r.submitError=false; queueState(); pollRender(i); }
+    else { r.state = "failed"; r.submitError = true; queueState(); }
+  }).catch(function(){ clearTimeout(to); r.state="failed"; r.submitError=true; queueState(); });
 }
 function pollRender(i){
   var c = ensureCat(); var opt = c.options[i]; if(!opt||!opt.render||!opt.render.req) return;
@@ -2996,7 +3001,7 @@ function renderCatOptions(card, s){
     var shell = catShellPhoto();
     var renderImg = r.state==="done" && r.url ? '<div class="cat-render"><img src="'+r.url+'" alt="Option '+opt.id+' render"></div>' : "";
     var renderNote = r.state==="queued" ? '<span class="cat-tag">Rendering…</span>'
-      : r.state==="failed" ? '<span class="cat-tag">Render didn\'t come through — scope &amp; estimate still stand</span>'
+      : r.state==="failed" ? '<span class="cat-tag">'+(r.submitError?"Render couldn\'t be sent — scope &amp; estimate still stand":"Render didn\'t come through — scope &amp; estimate still stand")+'</span>'
       : r.state==="idle" ? '<span class="cat-tag">Render queued</span>' : "";
     var layoutTag = opt.layoutChange ? '<span class="cat-tag">Layout change — artist\'s view</span>' : "";
     var estHTML = (est.pending ? '<div class="est-line"><span><b>Estimate pending</b> — price book not fully loaded</span></div>' : "")+
@@ -3071,7 +3076,7 @@ function renderCatFinish(card){
     var img = (r.state==="done" && r.url) ? r.url : shell;
     var tag = r.state==="done" ? opt.name+(opt.finalist?" — finalist":"")
       : r.state==="queued" ? opt.name+" — rendering…"
-      : r.state==="failed" ? opt.name+" — render didn't come through; the scope and estimate still stand"
+      : r.state==="failed" ? opt.name+(r.submitError?" — render couldn't be sent; the scope and estimate still stand":" — render didn't come through; the scope and estimate still stand")
       : opt.name+" — render not started";
     var est = opt.est||estFor(opt);
     var estLine = est.pending ? "Estimate pending — price book not fully loaded" : "Total $"+est.total;
