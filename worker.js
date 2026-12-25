@@ -78,6 +78,20 @@ export default {
       });
     }
 
+    // Render status/result: fal's queue URLs don't send CORS headers, so
+    // browsers can't poll them directly — proxy through the Worker.
+    if (url.pathname === "/api/render-fetch" && request.method === "GET") {
+      if (!env.FAL_KEY) return Response.json({ error: "render not configured" }, { status: 503 });
+      const u = url.searchParams.get("u") || "";
+      if (!u.startsWith("https://queue.fal.run/")) return new Response("bad url", { status: 400 });
+      const r = await fetch(u, { headers: { authorization: "Key " + env.FAL_KEY } });
+      const t = await r.text();
+      return new Response(t, {
+        status: r.status,
+        headers: { "content-type": r.headers.get("content-type") || "application/json" },
+      });
+    }
+
     // Either side joins the room's WebSocket.
     if (url.pathname === "/api/ws") {
       const code = (url.searchParams.get("code") || "").toUpperCase();

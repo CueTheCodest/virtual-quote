@@ -2782,18 +2782,29 @@ function maybeRenderOption(i){
 function pollRender(i){
   var c = ensureCat(); var opt = c.options[i]; if(!opt||!opt.render||!opt.render.req) return;
   var req = opt.render.req;
-  fetch(req.status_url).then(function(r){ return r.json(); }).then(function(j){
+  /* every attempt counts — a poll that can never succeed must end in the
+     failure tag, never park at "queued" while fal reads Completed */
+  opt.render.polls = (opt.render.polls||0)+1;
+  if(opt.render.polls > 60){ opt.render = {state:"failed"}; queueState(); renderFlow(); return; }
+  function rf(u){ return fetch("/api/render-fetch?u="+encodeURIComponent(u)); }
+  rf(req.status_url).then(function(r){ return r.json(); }).then(function(j){
     if(j.status==="COMPLETED"){
-      fetch(req.response_url).then(function(r){ return r.json(); }).then(function(j2){
+      rf(req.response_url).then(function(r){ return r.json(); }).then(function(j2){
         var imgs = j2 && (j2.images || (j2.image ? [j2.image] : []));
         var url = imgs.length ? imgs[0].url : null;
         opt.render = {state: url?"done":"failed", url:url};
         queueState(); renderFlow(); renderDiagram();
-      }).catch(function(){ opt.render.state="failed"; queueState(); });
-    } else if(j.status==="FAILED" || (opt.render.polls=(opt.render.polls||0)+1) > 40){
-      opt.render.state = "failed"; queueState();
+      }).catch(function(){ retryPoll(i); });
+    } else if(j.status==="FAILED"){
+      opt.render = {state:"failed"}; queueState(); renderFlow();
     } else setTimeout(function(){ pollRender(i); }, 4000);
-  }).catch(function(){ setTimeout(function(){ pollRender(i); }, 6000); });
+  }).catch(function(){ retryPoll(i); });
+}
+function retryPoll(i){
+  setTimeout(function(){
+    var c = ensureCat(); var opt = c.options[i];
+    if(opt && opt.render && opt.render.state==="queued") pollRender(i);
+  }, 6000);
 }
 /* ---- catalog flow rendering ---- */
 function catHead(s, extra){
