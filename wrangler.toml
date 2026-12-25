@@ -2,6 +2,11 @@ name = "virtual-quote"
 main = "worker.js"
 compatibility_date = "2025-10-01"
 
+# PWA manifest + icons are static assets; everything else falls through
+# to the Worker, which serves the single-file app for non-API routes.
+[assets]
+directory = "./public"
+
 # index.html is bundled into the Worker as a text module and served for
 # every non-API route, so `npx wrangler deploy` ships the whole site.
 [[rules]]

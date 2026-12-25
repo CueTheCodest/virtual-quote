@@ -4,7 +4,13 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
-<link rel="icon" href="data:," />
+<link rel="icon" href="/icons/icon-192.png" />
+<link rel="apple-touch-icon" href="/icons/icon-192.png" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="theme-color" content="#0f1b2d" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <title>Virtual Quote — Home Backup, Live with Your Rep</title>
 <meta property="og:type" content="website" />
 <meta property="og:title" content="Virtual Quote" />
@@ -1147,8 +1153,10 @@ var CAT_SCOPE = {
     {id:"counters",   label:"Counters",          opts:["Laminate","Butcher block","Quartz","Granite","Keep existing"]},
     {id:"backsplash", label:"Backsplash",        opts:["Tile backsplash","Stone backsplash","Peel-and-stick","Paint only","Keep existing"]},
     {id:"appliances", label:"Appliances",        opts:["Keep existing","New appliance package","Select pieces"]},
+    {id:"plumbing",   label:"Plumbing rough-in (sink, dishwasher)", opts:["New supply & drain lines","Relocate rough-in","Repair existing","Keep existing"], sub:true},
     {id:"flooring",   label:"Flooring",          opts:["LVP","Porcelain tile","Hardwood","Sheet vinyl","Keep existing"]},
-    {id:"lighting",   label:"Lighting",          opts:["Recessed LEDs","Pendants","Under-cabinet","Combination","Keep existing"]}
+    {id:"lighting",   label:"Lighting",          opts:["Recessed LEDs","Pendants","Under-cabinet","Combination","Keep existing"]},
+    {id:"electrical", label:"Electrical (appliance circuits, under-cabinet)", opts:["New dedicated circuits","Add under-cabinet circuits","Panel capacity check","Keep existing"], sub:true}
   ],
   bathroom:[
     {id:"tub",        label:"Tub / shower",      opts:["Keep tub","Tub-to-shower conversion","New shower pan","Keep existing"], sub:true},
