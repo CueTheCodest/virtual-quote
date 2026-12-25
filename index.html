@@ -251,7 +251,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
 
 /* ---------- camera assist + measurement module ---------- */
 .cam-btn{display:inline-flex;align-items:center;gap:7px}
-#camVideo{width:100%;border-radius:12px;background:#0d1420;display:block}
+#camVideo{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;background:#0d1420;display:block}
 .photostrip{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .photostrip img{width:86px;height:64px;object-fit:cover;border-radius:9px;border:2px solid var(--line);cursor:zoom-in}
 .meas-overlay .jc-card{max-width:560px;text-align:left}
@@ -2068,41 +2068,83 @@ function wireAssist(card, s){
    play() (autoplay doesn't reliably fire for srcObject on Android Chrome),
    a watchdog catches a stream that never paints, and every failure path
    says so in words and offers the attach-photo button in the same sheet. */
-var camStream = null, camStep = null, camWatchdog = null;
+var camStream = null, camStep = null, camWatchdog = null, camProbeTimer = null, camAttempt = 0;
+var CAM_MAX_ATTEMPTS = 2;
 function camNote(msg){ document.getElementById("camNote").textContent = msg; }
 function camFail(msg){
   camNote(msg);
   document.getElementById("camShot").disabled = true;
   document.getElementById("camLib").hidden = false;
+  clearTimeout(camWatchdog); clearTimeout(camProbeTimer);
   if(camStream){ try{ camStream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){} camStream = null; }
   try{ document.getElementById("camVideo").srcObject = null; }catch(e){}
+}
+/* first try asks for the rear camera; the retry drops the constraint —
+   foldables can hand Chrome a logical camera that streams black frames */
+function camConstraints(i){
+  return i===0 ? {video:{facingMode:"environment"},audio:false} : {video:true,audio:false};
 }
 function camStart(st){
   camStream = st;
   var v = document.getElementById("camVideo");
+  v.muted = true; v.playsInline = true; v.autoplay = true;
   v.srcObject = st;
   var pr = v.play(); if(pr && pr.catch) pr.catch(function(){});
-  clearTimeout(camWatchdog);
-  camWatchdog = setTimeout(function(){
-    if(!v.videoWidth) camFail("The camera opened but no picture is coming through — attach a photo instead, or try again.");
-  }, 4500);
-  v.addEventListener("loadeddata", function(){ if(v.videoWidth) clearTimeout(camWatchdog); }, {once:true});
+  camProbeTimer = setTimeout(function(){ camCheckPaint(1); }, 1500);
   try{
     st.getVideoTracks().forEach(function(t){
       t.addEventListener("ended", function(){ camFail("The camera stopped — attach a photo instead, or try again."); });
     });
   }catch(e){}
 }
+/* the paint watchdog: readyState + a real pixel probe on the decoded
+   frame — a stream can resolve and still deliver uniform black (covered
+   lens, wrong logical camera). Dark rooms still pass: sensor noise keeps
+   the spread up. */
+function camCheckPaint(n){
+  var v = document.getElementById("camVideo");
+  var painted = false;
+  if(v.readyState>=2 && v.videoWidth>0){
+    var px = camProbePixels(v);
+    if(px && (px.lum>8 || px.spread>12)) painted = true;
+  }
+  if(painted){ clearTimeout(camProbeTimer); return; }
+  if(n<3){ camProbeTimer = setTimeout(function(){ camCheckPaint(n+1); }, 800); return; }
+  if(camAttempt < CAM_MAX_ATTEMPTS-1){ retryCam(); return; }
+  camFail("The camera picture isn't coming through — attach a photo instead, or try again.");
+}
+function camProbePixels(v){
+  try{
+    var c = document.createElement("canvas"); c.width=48; c.height=27;
+    var x = c.getContext("2d",{willReadFrequently:true});
+    x.drawImage(v,0,0,48,27);
+    var d = x.getImageData(0,0,48,27).data, sum=0, mn=255, mx=0, cnt=0;
+    for(var i=0;i<d.length;i+=16){ var l=(d[i]+d[i+1]+d[i+2])/3; sum+=l; if(l<mn)mn=l; if(l>mx)mx=l; cnt++; }
+    return cnt ? {lum:sum/cnt, spread:mx-mn} : null;
+  }catch(e){ return null; }
+}
+function retryCam(){
+  camAttempt++;
+  if(camStream){ try{ camStream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){} camStream=null; }
+  try{ document.getElementById("camVideo").srcObject = null; }catch(e){}
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    camFail("This browser can't open a camera here — attach a photo instead."); return;
+  }
+  navigator.mediaDevices.getUserMedia(camConstraints(camAttempt)).then(camStart).catch(function(){
+    camFail("The camera couldn't start — attach a photo instead.");
+  });
+}
 function openCamSheet(note){
   camNote(note);
   document.getElementById("camShot").disabled = false;
   document.getElementById("camLib").hidden = true;
   document.getElementById("camCover").hidden = false;
+  camAttempt = 0;
   if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
     camFail("This browser can't open a camera here — attach a photo instead.");
     return;
   }
-  navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false}).then(camStart).catch(function(e){
+  navigator.mediaDevices.getUserMedia(camConstraints(0)).then(camStart).catch(function(e){
     var n = e && e.name;
     if(n==="NotAllowedError") camFail("Camera permission was denied — allow it for this site in the browser's settings, or attach a photo instead.");
     else if(n==="NotFoundError"||n==="OverconstrainedError") camFail("No camera was found on this device — attach a photo instead.");
@@ -2115,7 +2157,7 @@ function openCamera(sid){
   openCamSheet("Line it up and tap capture — the photo goes straight to the rep's screen, attached to this question.");
 }
 function closeCamera(){
-  clearTimeout(camWatchdog);
+  clearTimeout(camWatchdog); clearTimeout(camProbeTimer);
   if(camStream){ try{ camStream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){} camStream = null; }
   document.getElementById("camVideo").srcObject = null;
   document.getElementById("camCover").hidden = true;
@@ -2699,10 +2741,22 @@ function cashBackFor(total){
 }
 /* ---- fal.ai renders: async, phone resolution, never blocking ---- */
 var catRenderBusy = {};
+/* visual phrase per scope item — what the camera actually sees. Subsurface
+   picks (rough-in) never enter the render prompt: they aren't visible. */
+var CAT_VIZ = {counters:"countertops", tub:"tub and shower", backsplash:"backsplash wall", fixtures:"fixtures and hardware"};
 function renderPromptFor(opt){
-  var c = ensureCat(); var parts = [];
-  (CAT_SCOPE[trade]||[]).forEach(function(it){ var ch=c.scope[it.id]; if(ch) parts.push(it.label+": "+ch); });
-  return "Photorealistic interior renovation render, "+tradeName(trade).toLowerCase()+", "+CAT_TIER_HINT[opt.tier-1]+". Keep the room, camera angle, layout and lighting exactly as photographed. Apply these finishes: "+(parts.join("; ")||"fresh professional finish")+". Magazine-quality result, same viewpoint.";
+  var c = ensureCat(); var changes = [];
+  (CAT_SCOPE[trade]||[]).forEach(function(it){
+    if(it.sub) return;
+    var ch = c.scope[it.id];
+    if(!ch || /^keep existing/i.test(ch)) return;
+    changes.push("the "+(CAT_VIZ[it.id]||it.label.toLowerCase())+" → "+ch);
+  });
+  (c.custItems||[]).forEach(function(ci){ changes.push('the customer-chosen item "'+ci.name+'"'); });
+  return "Interior renovation photo edit. In this photograph, change ONLY these elements: "+
+    (changes.length ? changes.join("; ") : "refresh the finishes to a professional standard")+
+    ". Keep the room, camera viewpoint, geometry, layout, proportions, lighting, shadows, and every object not named exactly as they appear in the photo. "+
+    "Photorealistic magazine-quality interior photograph, same viewpoint. Overall finish level: "+CAT_TIER_HINT[opt.tier-1]+".";
 }
 function maybeRenderOption(i){
   if(isCustomerView()) return;              /* rep drives the walk — renders fire there */
@@ -2942,8 +2996,8 @@ function renderCatOptions(card, s){
     var shell = catShellPhoto();
     var renderImg = r.state==="done" && r.url ? '<div class="cat-render"><img src="'+r.url+'" alt="Option '+opt.id+' render"></div>' : "";
     var renderNote = r.state==="queued" ? '<span class="cat-tag">Rendering…</span>'
-      : r.state==="failed" ? '<span class="cat-tag">Render pending</span>'
-      : r.state==="idle" ? '<span class="cat-tag">Render starts on the rep\'s screen</span>' : "";
+      : r.state==="failed" ? '<span class="cat-tag">Render didn\'t come through — scope &amp; estimate still stand</span>'
+      : r.state==="idle" ? '<span class="cat-tag">Render queued</span>' : "";
     var layoutTag = opt.layoutChange ? '<span class="cat-tag">Layout change — artist\'s view</span>' : "";
     var estHTML = (est.pending ? '<div class="est-line"><span><b>Estimate pending</b> — price book not fully loaded</span></div>' : "")+
       est.lines.map(function(L){
@@ -3007,10 +3061,31 @@ function buildSubSpec(opt){
 }
 function renderCatFinish(card){
   var c = cat||{};
+  var shell = catShellPhoto();
+  /* the finish screen carries the options WITH their renders — the shell
+     only stands in while a render is pending/failed, and the tag always
+     says which is showing so a raw photo is never passed off as a render */
+  var box = "";
+  (c.options||[]).forEach(function(opt){
+    var r = opt.render||{state:"idle"};
+    var img = (r.state==="done" && r.url) ? r.url : shell;
+    var tag = r.state==="done" ? opt.name+(opt.finalist?" — finalist":"")
+      : r.state==="queued" ? opt.name+" — rendering…"
+      : r.state==="failed" ? opt.name+" — render didn't come through; the scope and estimate still stand"
+      : opt.name+" — render not started";
+    var est = opt.est||estFor(opt);
+    var estLine = est.pending ? "Estimate pending — price book not fully loaded" : "Total $"+est.total;
+    box += '<div class="cat-opt'+(opt.finalist?" finalist":"")+'">'+
+      '<div class="cat-shell">'+(img?'<img src="'+img+'" alt="'+opt.name+'">':'<div style="padding:30px;text-align:center;color:var(--muted)">No room photo yet</div>')+
+      '<div class="cat-tag">'+escH(tag)+'</div></div>'+
+      '<div class="cat-est"><div class="est-line"><span>'+escH(opt.name)+(opt.finalist?' ✓ finalist':'')+'</span><span class="amt">'+escH(estLine)+'</span></div></div>'+
+      '</div>';
+  });
   card.innerHTML = '<div class="partline"><span class="partchip">Done</span><span class="stepcount">Catalog build complete</span></div>'+
     '<div class="prog"><i style="width:100%"></i></div>'+
     '<p class="qtext">That\'s the '+tradeName(trade).toLowerCase()+' build.</p>'+
     '<p class="qhelp">Photo, scope, three options with renders and itemized estimates — one record. The summary carries what the customer keeps; the rep sends the finalists from the options step.</p>'+
+    '<div id="qBody">'+box+'</div>'+
     '<div class="qnav"><button class="btn" id="qBack">← Back to options</button><span class="spacer"></span><button class="btn primary" id="fSheet">Open the build summary</button></div>';
   card.querySelector("#qBack").addEventListener("click", function(){ finished=false; cur=catSteps().length-1; renderCatFlow(card); });
   card.querySelector("#fSheet").addEventListener("click", openSheet);

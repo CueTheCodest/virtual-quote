@@ -59,7 +59,12 @@ export default {
       if (!body || !body.prompt) return new Response("missing prompt", { status: 400 });
       const payload = { prompt: body.prompt };
       if (body.image) payload.image_url = body.image;
-      const sub = await fetch("https://queue.fal.run/fal-ai/flux-kontext", {
+      /* pro is the precision-editing tier — element-level swaps hold the
+         shell. The allowlist keeps the proxy from being an open relay;
+         pass model:"fal-ai/flux-kontext" to A/B against it. */
+      const MODELS = { "fal-ai/flux-kontext-pro": 1, "fal-ai/flux-kontext": 1 };
+      const model = MODELS[body.model] ? body.model : "fal-ai/flux-kontext-pro";
+      const sub = await fetch("https://queue.fal.run/" + model, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: "Key " + env.FAL_KEY },
         body: JSON.stringify(payload),
