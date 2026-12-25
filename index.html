@@ -2068,10 +2068,11 @@ function wireAssist(card, s){
    play() (autoplay doesn't reliably fire for srcObject on Android Chrome),
    a watchdog catches a stream that never paints, and every failure path
    says so in words and offers the attach-photo button in the same sheet. */
-var camStream = null, camStep = null, camWatchdog = null, camProbeTimer = null, camAttempt = 0;
+var camStream = null, camStep = null, camWatchdog = null, camProbeTimer = null, camAttempt = 0, camReq = 0;
 var CAM_MAX_ATTEMPTS = 2;
 function camNote(msg){ document.getElementById("camNote").textContent = msg; }
 function camFail(msg){
+  camReq++;   /* invalidate any still-pending getUserMedia — a late resolve must not revive a failed sheet */
   camNote(msg);
   document.getElementById("camShot").disabled = true;
   document.getElementById("camLib").hidden = false;
@@ -2099,14 +2100,15 @@ function camStart(st){
 }
 /* the paint watchdog: readyState + a real pixel probe on the decoded
    frame — a stream can resolve and still deliver uniform black (covered
-   lens, wrong logical camera). Dark rooms still pass: sensor noise keeps
-   the spread up. */
+   lens, wrong logical camera). The gate is mean luminance: a frame the
+   user sees as black (mean ~0-5 even with sensor noise) can never pass;
+   genuinely dim rooms (~12+) still do. */
 function camCheckPaint(n){
   var v = document.getElementById("camVideo");
   var painted = false;
   if(v.readyState>=2 && v.videoWidth>0){
     var px = camProbePixels(v);
-    if(px && (px.lum>8 || px.spread>12)) painted = true;
+    if(px && px.lum>10) painted = true;
   }
   if(painted){ clearTimeout(camProbeTimer); return; }
   if(n<3){ camProbeTimer = setTimeout(function(){ camCheckPaint(n+1); }, 800); return; }
@@ -2123,6 +2125,25 @@ function camProbePixels(v){
     return cnt ? {lum:sum/cnt, spread:mx-mn} : null;
   }catch(e){ return null; }
 }
+/* every getUserMedia goes through here: the pending wait is part of the
+   watched path — if the request hasn't settled in ~5s the sheet fails
+   loudly instead of sitting black, silent, and Capture-enabled forever.
+   camReq tokens keep a late settle from reviving a sheet that already
+   failed (or superseded by a retry). */
+function camRequest(constraints, onErr){
+  var id = ++camReq;
+  clearTimeout(camWatchdog);
+  camWatchdog = setTimeout(function(){
+    if(id===camReq) camFail("The camera couldn't start — attach a photo instead.");
+  }, 5000);
+  navigator.mediaDevices.getUserMedia(constraints).then(function(st){
+    clearTimeout(camWatchdog);
+    if(id===camReq) camStart(st);
+  }).catch(function(e){
+    clearTimeout(camWatchdog);
+    if(id===camReq) onErr(e);
+  });
+}
 function retryCam(){
   camAttempt++;
   if(camStream){ try{ camStream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){} camStream=null; }
@@ -2130,7 +2151,7 @@ function retryCam(){
   if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
     camFail("This browser can't open a camera here — attach a photo instead."); return;
   }
-  navigator.mediaDevices.getUserMedia(camConstraints(camAttempt)).then(camStart).catch(function(){
+  camRequest(camConstraints(camAttempt), function(){
     camFail("The camera couldn't start — attach a photo instead.");
   });
 }
@@ -2144,7 +2165,7 @@ function openCamSheet(note){
     camFail("This browser can't open a camera here — attach a photo instead.");
     return;
   }
-  navigator.mediaDevices.getUserMedia(camConstraints(0)).then(camStart).catch(function(e){
+  camRequest(camConstraints(0), function(e){
     var n = e && e.name;
     if(n==="NotAllowedError") camFail("Camera permission was denied — allow it for this site in the browser's settings, or attach a photo instead.");
     else if(n==="NotFoundError"||n==="OverconstrainedError") camFail("No camera was found on this device — attach a photo instead.");
