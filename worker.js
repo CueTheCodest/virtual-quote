@@ -50,6 +50,29 @@ export default {
       return sessionStub(env, code).fetch("https://session/state");
     }
 
+    // Catalog renders: proxy to fal.ai (FLUX Kontext) so the API key stays
+    // server-side. Async queue — the client polls; nothing blocks the call.
+    if (url.pathname === "/api/render" && request.method === "POST") {
+      if (!env.FAL_KEY) return Response.json({ error: "render not configured" }, { status: 503 });
+      let body;
+      try { body = await request.json(); } catch { return new Response("bad json", { status: 400 }); }
+      if (!body || !body.prompt) return new Response("missing prompt", { status: 400 });
+      const payload = { prompt: body.prompt };
+      if (body.image) payload.image_url = body.image;
+      const sub = await fetch("https://queue.fal.run/fal-ai/flux-kontext", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Key " + env.FAL_KEY },
+        body: JSON.stringify(payload),
+      });
+      if (!sub.ok) return Response.json({ error: "render upstream " + sub.status }, { status: 502 });
+      const j = await sub.json();
+      return Response.json({
+        request_id: j.request_id,
+        status_url: j.status_url,
+        response_url: j.response_url,
+      });
+    }
+
     // Either side joins the room's WebSocket.
     if (url.pathname === "/api/ws") {
       const code = (url.searchParams.get("code") || "").toUpperCase();

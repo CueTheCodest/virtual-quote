@@ -257,6 +257,38 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
 .meas-num{display:flex;gap:8px;margin-top:12px;align-items:center}
 .nm-input{width:100%;min-height:50px;border:2px solid var(--line);border-radius:12px;background:var(--surface2);color:var(--ink);font:inherit;font-size:17px;font-weight:700;padding:10px 14px;margin-top:16px;text-align:center}
 .livebar .lname{white-space:nowrap}
+/* ---------- trade selector + catalog modes ---------- */
+.tradebar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.tradebar[hidden]{display:none}
+.tradebar .tbtn{flex:1 1 120px;border:2px solid var(--line);background:var(--surface);color:var(--ink);border-radius:13px;padding:11px 12px;font:inherit;font-weight:800;font-size:14.5px;cursor:pointer;text-align:center}
+.tradebar .tbtn.active{border-color:var(--amber);background:var(--amber-bg)}
+.tradebar .tbtn.soon{opacity:.55;cursor:default}
+.tradebar .tbtn small{display:block;font-weight:600;font-size:10.5px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin-top:2px}
+.cat-shell{position:relative;border-radius:14px;overflow:hidden;background:var(--surface3);border:1px solid var(--line)}
+.cat-shell img{width:100%;display:block}
+.cat-render{position:absolute;inset:0}
+.cat-render img{width:100%;height:100%;object-fit:cover;animation:catIn .6s ease}
+@keyframes catIn{from{opacity:0;transform:scale(1.03)}to{opacity:1;transform:none}}
+.cat-tag{position:absolute;left:10px;bottom:10px;background:rgba(15,27,45,.82);color:#fff;font-size:11.5px;font-weight:700;padding:5px 10px;border-radius:8px}
+.cat-opt{border:2px solid var(--line);border-radius:16px;padding:14px;margin-top:12px;background:var(--surface2)}
+.cat-opt.finalist{border-color:var(--green)}
+.cat-opt h3{margin:0 0 4px;font-size:16px}
+.cat-est{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px;font-size:13.5px}
+.cat-est .est-line{display:flex;justify-content:space-between;gap:10px;padding:3px 0}
+.cat-est .est-line .amt{font-family:"IBM Plex Mono",monospace;font-weight:700;white-space:nowrap}
+.cat-est .est-total{display:flex;justify-content:space-between;font-weight:900;border-top:1px solid var(--line);margin-top:6px;padding-top:6px}
+.cat-cb{margin-top:8px;font-size:13px;color:var(--teal);font-weight:700}
+.cat-sub{margin-top:10px;font-size:13px;color:var(--muted)}
+.cat-items{display:grid;gap:8px;margin-top:10px}
+.cat-item{display:flex;gap:10px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:9px 11px;font-size:13.5px}
+.cat-item .src{color:var(--blue);word-break:break-all}
+.cat-item .price{font-family:"IBM Plex Mono",monospace;font-weight:700;white-space:nowrap}
+.cat-shot{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin-top:8px}
+.cat-shot img{width:64px;height:64px;object-fit:cover;border-radius:8px}
+.cat-shot .st{flex:1;min-width:140px;font-size:13.5px;font-weight:700}
+.pb-grid{display:grid;gap:8px;margin-top:10px}
+.pb-row{display:grid;grid-template-columns:1.6fr repeat(3,64px);gap:6px;align-items:center;font-size:12.5px}
+.pb-row input{width:100%;min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--surface2);color:var(--ink);font:inherit;padding:6px 8px}
 /* ---------- rep session list ---------- */
 .sess-card{margin-top:16px}
 .sess-strip{width:100%;display:flex;align-items:center;gap:10px;background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font:inherit;font-weight:800;font-size:14px;color:var(--ink);cursor:pointer;text-align:left}
@@ -303,6 +335,14 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
     <h1>Build the system.<br><span>One answer at a time.</span></h1>
     <p id="heroSub">The picture starts <strong>empty</strong>. Every question below is one your rep needs answered — answer it, and only then does that piece appear on the home. The AC and the appliances you choose build a real electrical load, and <strong>the load is what recommends the generator size</strong> — not the other way around.</p>
   </header>
+
+  <div class="tradebar" id="tradeBar" role="group" aria-label="Trade" hidden>
+    <button class="tbtn" data-trade="generator">Generator</button>
+    <button class="tbtn" data-trade="kitchen">Kitchen</button>
+    <button class="tbtn" data-trade="bathroom">Bathroom</button>
+    <button class="tbtn soon" data-trade="hvac" disabled>HVAC<small>Coming</small></button>
+    <button class="tbtn soon" data-trade="roofing" disabled>Roofing<small>Coming</small></button>
+  </div>
 
   <div class="modebar">
     <div class="modeseg" role="group" aria-label="Build-out mode">
@@ -756,6 +796,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <text x="888" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">EV charger</text>
         </g>
       </svg>
+      <div class="cat-shell" id="catStage" hidden style="margin:12px"></div>
     </div>
 
     <div class="outage-banner" id="outageBanner">Utility power is down.</div>
@@ -802,6 +843,13 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
     </button>
     <div class="sess-list" id="sessList"></div>
     <div class="sess-note" id="sessNote" hidden></div>
+  </section>
+
+  <section class="card sess-card closed" id="pbCard" hidden>
+    <button class="sess-strip" id="pbStrip" type="button">
+      <span>Trade pricing</span><span class="sess-count" id="pbCount"></span><span class="chev">▸</span>
+    </button>
+    <div class="sess-list" id="pbBody"></div>
   </section>
 
   <p class="foot" id="footText">A scope picture for the conversation — it shows what's in the build and what each piece does. The questions cover everything the final quote needs, so the finished build drops straight into it. Final sizing is confirmed on site: load calculation, gas pressure, and panel condition decide the finished spec.</p>
@@ -1078,6 +1126,49 @@ function outageRows(){
 var TONNAGES = ["2 ton","2.5 ton","3 ton","3.5 ton","4 ton","5 ton"];
 function tonOpts(){ return TONNAGES.map(function(t){ return {v:t,l:t}; }).concat([{v:"dk",l:"Don't know",dk:true}]); }
 
+/* ================= catalog trades (AfterLook) =================
+   Kitchen and Bathroom run the catalog flow: photo → scope → three
+   options → itemized estimate. The trade is shared session state;
+   generator mode is untouched. HVAC/Roofing are reserved, never faked. */
+var TRADES = [
+  {id:"generator", name:"Generator"},
+  {id:"kitchen",   name:"Kitchen"},
+  {id:"bathroom",  name:"Bathroom"},
+  {id:"hvac",      name:"HVAC", soon:true},
+  {id:"roofing",   name:"Roofing", soon:true}
+];
+function tradeName(t){ for(var i=0;i<TRADES.length;i++) if(TRADES[i].id===t) return TRADES[i].name; return "Generator"; }
+function isCatalog(){ return trade!=="generator"; }
+/* scope pick-lists, fixed order. sub:true marks plumbing rough-in scope —
+   the beneath-the-surface layer that gets its own spec per option. */
+var CAT_SCOPE = {
+  kitchen:[
+    {id:"cabinets",   label:"Cabinets",          opts:["Stock cabinets","Semi-custom cabinets","Custom cabinets","Reface only","Keep existing"]},
+    {id:"counters",   label:"Counters",          opts:["Laminate","Butcher block","Quartz","Granite","Keep existing"]},
+    {id:"backsplash", label:"Backsplash",        opts:["Tile backsplash","Stone backsplash","Peel-and-stick","Paint only","Keep existing"]},
+    {id:"appliances", label:"Appliances",        opts:["Keep existing","New appliance package","Select pieces"]},
+    {id:"flooring",   label:"Flooring",          opts:["LVP","Porcelain tile","Hardwood","Sheet vinyl","Keep existing"]},
+    {id:"lighting",   label:"Lighting",          opts:["Recessed LEDs","Pendants","Under-cabinet","Combination","Keep existing"]}
+  ],
+  bathroom:[
+    {id:"tub",        label:"Tub / shower",      opts:["Keep tub","Tub-to-shower conversion","New shower pan","Keep existing"], sub:true},
+    {id:"tile",       label:"Tile",              opts:["Subway tile","Large-format tile","Natural stone","Keep existing"]},
+    {id:"vanity",     label:"Vanity",            opts:["Stock vanity","Semi-custom vanity","Custom vanity","Keep existing"]},
+    {id:"fixtures",   label:"Fixtures",          opts:["Chrome","Brushed nickel","Matte black","Oil-rubbed bronze","Keep existing"], sub:true},
+    {id:"flooring",   label:"Flooring",          opts:["LVP","Porcelain tile","Sheet vinyl","Heated tile","Keep existing"]},
+    {id:"lighting",   label:"Lighting",          opts:["Recessed LEDs","Vanity bar","Combination","Keep existing"]}
+  ]
+};
+/* the guided photo prompts — wide first, then the walls/fixtures scope touches */
+var CAT_SHOTS = {
+  kitchen:[{kind:"wide",label:"Wide shot — the whole kitchen"},{kind:"detail",label:"Counters and backsplash wall"},{kind:"detail",label:"Appliances and flooring"}],
+  bathroom:[{kind:"wide",label:"Wide shot — the whole bathroom"},{kind:"detail",label:"Tub / shower and tile walls"},{kind:"detail",label:"Vanity, fixtures and flooring"}]
+};
+var CAT_TIER_NAMES = ["Option 1","Option 2","Option 3"];
+/* the three options are levels of the same scope — the render prompt carries
+   the level so the finishes actually differ on the shell */
+var CAT_TIER_HINT = ["budget-conscious materials and fixtures","mid-range materials and fixtures","premium materials and fixtures"];
+
 var STEPS = [
  /* ---- FIRST : SERVICE AREA ---- */
  {id:"zip", part:0, st:"Service area — branch match",
@@ -1212,6 +1303,8 @@ var mode = "rehash";
 var cur = 0, outage = false, finished = false, cameFromPotp = false;
 var carriedGaps = [];   // gap labels carried from a POTP session into the virtual
 var custName = "";      // the customer's name — shared session state
+var trade = "generator"; // the build's trade — shared session state
+var cat = null;          // catalog record (kitchen/bathroom) — shared session state
 var skipped = {};       // rep-skipped questions — still open items, never dropped
 var inHome = false;     // rep marked the outcome as an in-home booking
 var photos = {};        // stepId -> [dataURL...] camera-assist photos, synced live
@@ -1371,7 +1464,31 @@ function drawBattMods(){
 
 /* ================= diagram render ================= */
 var SVG_FOR = {generator:"svg-generator",ats:"svg-ats",battery:"svg-battery",inverter:"svg-inverter",pad:"svg-pad",panel:"svg-panel",loadshed:"svg-loadshed",surge:"svg-surge",monitoring:"svg-monitoring",cold:"svg-cold",permit:"svg-permit",ac:"svg-ac"};
+/* catalog trades show the customer's shell photo + option renders instead
+   of the generator diagram */
+function renderCatStage(){
+  var cs = document.getElementById("catStage"); if(!cs) return;
+  var c = cat||{}; var shell = catShellPhoto();
+  if(!shell){ cs.innerHTML = ""; return; }
+  var done = (c.options||[]).filter(function(o){return o.render&&o.render.state==="done"&&o.render.url;});
+  var pend = (c.options||[]).filter(function(o){return (o.render||{}).state!=="done";}).length;
+  var h = '<img src="'+shell+'" alt="Your room">';
+  var last = done[done.length-1];
+  if(last) h += '<div class="cat-render"><img src="'+last.render.url+'" alt="'+last.name+' render"></div><div class="cat-tag">'+last.name+' render'+(done.length>1?' · '+done.length+' done':'')+'</div>';
+  if(!last) h += '<div class="cat-tag">Shell locked — renders land here as the walk covers each option</div>';
+  if(last && pend) h += '<div class="cat-tag">'+pend+' render'+(pend>1?"s":"")+' pending</div>';
+  cs.innerHTML = h;
+}
 function renderDiagram(){
+  var svgEl = document.querySelector(".diagram > svg");
+  var cs0 = document.getElementById("catStage");
+  if(isCatalog()){
+    if(svgEl) svgEl.style.display = "none";
+    if(cs0){ cs0.hidden = false; renderCatStage(); }
+    return;
+  }
+  if(svgEl) svgEl.style.display = "";
+  if(cs0) cs0.hidden = true;
   Object.keys(SVG_FOR).forEach(function(p){
     var el = document.getElementById(SVG_FOR[p]);
     if(el) el.classList.toggle("shown", pieceOn(p));
@@ -1483,6 +1600,7 @@ var SUMMARY_NAMES = {zip:"Service branch",acCount:"AC systems",acTon:"Main AC to
 var PIECE_OF_STEP = {acCount:"ac",acTon:"ac",acTon2:"ac",acBackup:"ac",loadsKitchen:"load",loadsHome:"load",genBrand:"generator",genKw:"generator",pad:"pad",fuel:"fuel",ats:"ats",service:"panel",battery:"battery",loadshed:"loadshed",surge:"surge",monitoring:"monitoring",cold:"cold",permit:"permit"};
 
 function renderSummary(){
+  if(isCatalog()){ renderCatSummaryPanel(); paintName(); updateNameGate(); noteLocalSession(); if(sessOpen) renderSessionList(); return; }
   var list = steps();
   var inCount = SUMMARY_IDS.filter(function(id){
     if(id==="loadsKitchen" || id==="loadsHome") return false;
@@ -1622,6 +1740,7 @@ function branchFor(zip){
 function renderFlow(){
   queueState();
   var card = document.getElementById("flowCard");
+  if(isCatalog()){ renderCatFlow(card); return; }
   var list = steps();
   if(finished){ renderFinish(card); return; }
   if(cur >= list.length) cur = list.length-1;
@@ -1939,6 +2058,7 @@ function wireAssist(card, s){
 var camStream = null, camStep = null;
 function openCamera(sid){
   camStep = sid;
+  catPendingShot = null;   /* question photos and catalog shots never mix */
   document.getElementById("camNote").textContent = "Line it up and tap capture — the photo goes straight to the rep's screen, attached to this question.";
   document.getElementById("camShot").disabled = false;
   document.getElementById("camCover").hidden = false;
@@ -1961,6 +2081,7 @@ function closeCamera(){
   document.getElementById("camCover").hidden = true;
 }
 function capturePhoto(){
+  if(catPendingShot){ catCapture(); return; }
   var v = document.getElementById("camVideo");
   if(!camStream || !v.videoWidth) return;
   var scale = Math.min(1, 900/v.videoWidth);
@@ -2122,6 +2243,7 @@ function renderMeas(){
 
 /* ================= finish ================= */
 function buildSpec(){
+  if(isCatalog()) return catSpecText();
   var L = [];
   L.push(isCustomerView() ? "VIRTUAL QUOTE — home backup build · no prices" : "BUILD-OUT SPEC — no prices, scope only");
   L.push("Mode: "+(mode==="potp" ? "Price over the phone (stopped at the information wall)" : cameFromPotp ? "Virtual appointment (continued from POTP call)" : (isCustomerView() ? "Rehash / virtual appointment" : "Rehash build-out / virtual appointment")));
@@ -2223,6 +2345,12 @@ function renderFinish(card){
 function renderPrintSheet(){
   var doc = document.getElementById("sheetDoc");
   if(!doc) return;
+  if(isCatalog()){
+    doc.innerHTML = catSheetHTML();
+    var em0 = document.getElementById("sheetEmail");
+    if(em0) em0.setAttribute("href", "mailto:?subject="+encodeURIComponent(tradeName(trade)+" build — summary")+"&body="+encodeURIComponent(catEmailText()));
+    return;
+  }
   var lm = loadMath();
   var dateStr = new Date().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"});
   var h = '<h1>'+(isCustomerView() ? "Virtual Quote — your home backup build" : "Home backup build — summary")+'</h1>'+
@@ -2273,6 +2401,7 @@ function renderPrintSheet(){
   if(em) em.setAttribute("href", "mailto:?subject="+encodeURIComponent("Your home backup build — summary")+"&body="+encodeURIComponent(buildEmailText()));
 }
 function buildEmailText(){
+  if(isCatalog()) return catEmailText();
   var lm = loadMath();
   var L = [];
   L.push("YOUR HOME BACKUP BUILD — SUMMARY");
@@ -2376,7 +2505,9 @@ function resetAll(){
   A = {}; hard = {}; cur = 0; finished = false; cameFromPotp = false; carriedGaps = [];
   skipped = {}; inHome = false; photos = {}; meas = null; measDraft = null; measOpen = false;
   custName = ""; nameEditOpen = false;
+  catPendingShot = null; catPendingItemPhoto = null;
   document.getElementById("nameCover").hidden = true;
+  trade = "generator"; cat = null;
   document.getElementById("measCover").hidden = true;
   outage = false;
   document.getElementById("stage").classList.remove("outage");
@@ -2399,6 +2530,628 @@ document.querySelectorAll(".piece").forEach(function(el){
 });
 document.querySelectorAll(".appliance").forEach(function(el){
   el.addEventListener("click", function(){ tapAppliance(el.dataset.appliance); });
+});
+
+/* ================= catalog flow (AfterLook) =================
+   Kitchen/Bathroom: photo → scope → customer items → three options →
+   estimate. One bound record (cat) carries it all; renders go through
+   the fal.ai proxy and never block the talk track. */
+function ensureCat(){
+  if(!cat || cat.trade!==trade){
+    cat = {trade:trade, photos:[], scope:{}, skipped:{}, custItems:[],
+           options:[], compQuote:null, sends:[]};
+    CAT_TIER_NAMES.forEach(function(n,i){
+      cat.options.push({id:i+1, tier:i+1, name:CAT_TIER_NAMES[i],
+        scope:{}, render:{state:"idle"}, est:null, finalist:false, layoutChange:false});
+    });
+  }
+  return cat;
+}
+function catSteps(){
+  var l = [{id:"zip", kind:"zip", q:"What ZIP code is the home in?"},
+           {id:"photos", kind:"photos", q:"Let's see the space"}];
+  (CAT_SCOPE[trade]||[]).forEach(function(it){ l.push({id:"scope:"+it.id, kind:"scope", item:it, q:"The "+it.label.toLowerCase()+" — what are we doing?"}); });
+  l.push({id:"items", kind:"items", q:"Anything you're bringing?"});
+  l.push({id:"options", kind:"options", q:"Three ways to do it"});
+  return l;
+}
+/* scope changed → renders and estimates regenerate together, never one
+   without the other. Queued renders finish; finished/failed/idle restart. */
+function catInvalidateOptions(){
+  var c = cat; if(!c || !c.options) return;
+  c.options.forEach(function(o){
+    o.est = null;
+    var r = o.render;
+    if(r && r.state!=="queued"){ r.state="idle"; r.url=null; r.req=null; r.polls=0; }
+  });
+}
+function catScopeItem(id){ for(var i=0;i<(CAT_SCOPE[trade]||[]).length;i++) if(CAT_SCOPE[trade][i].id===id) return CAT_SCOPE[trade][i]; return null; }
+function catScopeAnswered(id){ return !!(ensureCat().scope[id]); }
+function catItemById(id){ var c=ensureCat(); for(var i=0;i<c.custItems.length;i++) if(c.custItems[i].id===id) return c.custItems[i]; return null; }
+function catGaps(){
+  var c = cat||{}; var out = [];
+  (CAT_SCOPE[trade]||[]).forEach(function(it){
+    if(c.skipped && c.skipped[it.id] && !c.scope[it.id]) out.push(it);
+  });
+  return out;
+}
+function catGapLabel(it){ return it.label; }
+/* ---- the shell: the customer's own photo, locked ---- */
+function catShellPhoto(){ var c=cat||{}; for(var i=0;i<(c.photos||[]).length;i++) if(c.photos[i].kind==="wide") return c.photos[i].data; return (c.photos&&c.photos[0]&&c.photos[0].data)||""; }
+/* ---- price book + plan rate: rep-side constants, localStorage only —
+   never in session state, never invented ---- */
+function priceBook(){ try{ return JSON.parse(localStorage.getItem("bldPB")||"{}"); }catch(e){ return {}; } }
+function planRate(){ try{ return parseFloat(localStorage.getItem("bldPlanRate"))||0; }catch(e){ return 0; } }
+function pbPrice(itemId, tier){
+  var pb = priceBook();
+  var t = pb[trade] && pb[trade][itemId];
+  return t && t[tier] ? parseFloat(t[tier]) : null;
+}
+/* itemized estimate for one option — scope lines priced from the book,
+   customer-supplied items carry their listing price, clearly labeled */
+function estFor(opt){
+  var c = ensureCat(); var lines = []; var pending = false;
+  var scopeForOpt = catScopeForOption(opt.tier);
+  (CAT_SCOPE[trade]||[]).forEach(function(it){
+    var ch = scopeForOpt[it.id]; if(!ch) return;
+    if(/^keep existing/i.test(ch)) return;   /* keeping what they have isn't priced scope */
+    var p = pbPrice(it.id, opt.tier);
+    if(p===null){ pending = true; lines.push({label:it.label+" — "+ch, amt:null, src:"book"}); }
+    else lines.push({label:it.label+" — "+ch, amt:p, src:"book"});
+  });
+  (c.custItems||[]).forEach(function(ci){
+    lines.push({label:"Customer-supplied: "+ci.name+(ci.price?" (listing price)":""), amt:ci.price||null, src:"customer"});
+  });
+  var total = 0, allPriced = true;
+  lines.forEach(function(L){ if(L.amt===null||L.amt===undefined){ if(L.src==="book") allPriced=false; } else total += L.amt; });
+  return {lines:lines, total:total, pending:pending||!allPriced, priced:allPriced};
+}
+/* each option is a different LEVEL of the same scope — the pick lists are
+   tiered: option tier picks the nth material grade where the item offers
+   tiers; "keep existing" items stay out of priced scope */
+function catScopeForOption(tier){
+  var c = ensureCat(); var out = {};
+  (CAT_SCOPE[trade]||[]).forEach(function(it){
+    var ch = c.scope[it.id]; if(!ch) return;
+    out[it.id] = ch;   // v1: same scope, tier differentiates via price book
+  });
+  return out;
+}
+/* cash-back timeline — plan constant rep-side; pending while rate unset */
+function cashBackFor(total){
+  var rate = planRate();
+  if(!rate || !total) return {text:"Cash-back timeline pending", months:null};
+  var q = ensureCat().compQuote;
+  if(q){
+    if(total <= q) return {text:"Already below the comparable quote — the plan pays from day one", months:0};
+    var m = Math.ceil((total - q)/rate);
+    return {text:"≈ "+m+" month"+(m===1?"":"s")+" of plan payments to beat the comparable quote", months:m};
+  }
+  var m2 = Math.ceil(total/rate);
+  return {text:"≈ "+m2+" month"+(m2===1?"":"s")+" until the plan has paid back this option", months:m2};
+}
+/* ---- fal.ai renders: async, phone resolution, never blocking ---- */
+var catRenderBusy = {};
+function renderPromptFor(opt){
+  var c = ensureCat(); var parts = [];
+  (CAT_SCOPE[trade]||[]).forEach(function(it){ var ch=c.scope[it.id]; if(ch) parts.push(it.label+": "+ch); });
+  return "Photorealistic interior renovation render, "+tradeName(trade).toLowerCase()+", "+CAT_TIER_HINT[opt.tier-1]+". Keep the room, camera angle, layout and lighting exactly as photographed. Apply these finishes: "+(parts.join("; ")||"fresh professional finish")+". Magazine-quality result, same viewpoint.";
+}
+function maybeRenderOption(i){
+  if(isCustomerView()) return;              /* rep drives the walk — renders fire there */
+  var c = ensureCat(); var opt = c.options[i]; if(!opt) return;
+  var r = opt.render || (opt.render = {state:"idle"});
+  if(r.state!=="idle") return;
+  var shell = catShellPhoto(); if(!shell){ r.state="failed"; return; }
+  r.state = "queued"; queueState();
+  if(typeof fetch!=="function"){ r.state="failed"; queueState(); return; }
+  fetch("/api/render", {method:"POST", headers:{"content-type":"application/json"},
+    body: JSON.stringify({image:shell, prompt:renderPromptFor(opt)})})
+  .then(function(res){ return res.json(); })
+  .then(function(j){
+    if(j && j.request_id){ r.req = j; queueState(); pollRender(i); }
+    else { r.state = "failed"; queueState(); }
+  }).catch(function(){ r.state="failed"; queueState(); });
+}
+function pollRender(i){
+  var c = ensureCat(); var opt = c.options[i]; if(!opt||!opt.render||!opt.render.req) return;
+  var req = opt.render.req;
+  fetch(req.status_url).then(function(r){ return r.json(); }).then(function(j){
+    if(j.status==="COMPLETED"){
+      fetch(req.response_url).then(function(r){ return r.json(); }).then(function(j2){
+        var imgs = j2 && (j2.images || (j2.image ? [j2.image] : []));
+        var url = imgs.length ? imgs[0].url : null;
+        opt.render = {state: url?"done":"failed", url:url};
+        queueState(); renderFlow(); renderDiagram();
+      }).catch(function(){ opt.render.state="failed"; queueState(); });
+    } else if(j.status==="FAILED" || (opt.render.polls=(opt.render.polls||0)+1) > 40){
+      opt.render.state = "failed"; queueState();
+    } else setTimeout(function(){ pollRender(i); }, 4000);
+  }).catch(function(){ setTimeout(function(){ pollRender(i); }, 6000); });
+}
+/* ---- catalog flow rendering ---- */
+function catHead(s, extra){
+  return '<div class="partline"><span class="partchip">'+tradeName(trade)+'</span>'+
+    '<span class="stepcount">Step '+(cur+1)+' of '+catSteps().length+'</span></div>'+
+    '<div class="prog"><i style="width:'+Math.round(cur/catSteps().length*100)+'%"></i></div>'+
+    '<p class="qtext">'+s.q+'</p>'+(extra||'');
+}
+function catNav(back, next){
+  return '<div class="qnav"><button class="btn" id="qBack" '+(back?"":"disabled")+'>← Back</button>'+
+    '<span class="spacer"></span><button class="btn primary" id="qNext">'+next+'</button></div>';
+}
+function renderCatFlow(card){
+  queueState();
+  var list = catSteps();
+  if(finished){ renderCatFinish(card); return; }
+  if(cur<0) cur=0; if(cur>=list.length) cur=list.length-1;
+  var s = list[cur];
+  if(s.kind==="zip"){ renderCatZip(card, s); return; }
+  if(s.kind==="photos"){ renderCatPhotos(card, s); return; }
+  if(s.kind==="scope"){ renderCatScope(card, s); return; }
+  if(s.kind==="items"){ renderCatItems(card, s); return; }
+  if(s.kind==="options"){ renderCatOptions(card, s); return; }
+}
+function renderCatZip(card, s){
+  card.innerHTML = catHead(s, '<p class="qhelp">It matches the build to your local branch so the right team picks it up.</p>')+
+    '<div id="qBody"></div>'+catNav(cur>0,"Next →");
+  var box = card.querySelector("#qBody");
+  box.innerHTML = '<div class="ziprow"><input id="zipIn" type="text" inputmode="numeric" autocomplete="postal-code" maxlength="10" spellcheck="false" placeholder="e.g. 77018" value="'+String(A.zip||"").replace(/"/g,"&quot;")+'"><button class="btn" id="zipSave" type="button">Set</button></div><div class="note" id="zipNote"></div>';
+  var zin = box.querySelector("#zipIn"), zn = box.querySelector("#zipNote");
+  function zn_(){ var v=zin.value.trim(); if(!v){zn.innerHTML="Five digits — the more exact, the better the match.";return;} var b=branchFor(v); zn.innerHTML=b?"<b>"+b+".</b> That's your branch.":(isCustomerView()?"That's outside our current service area — your local branch will take it from here.":"<b>Unmatched.</b> Outside GenPro / Suncoast / Never Dark coverage."); }
+  zin.addEventListener("input", function(){ var v=zin.value.trim(); if(v)A.zip=v; else delete A.zip; queueState(); renderSummary(); zn_(); });
+  zin.addEventListener("keydown", function(e){ if(e.key==="Enter"&&A.zip) catNext(); });
+  box.querySelector("#zipSave").addEventListener("click", function(){ if(A.zip) catNext(); else zin.focus(); });
+  card.querySelector("#qBack").addEventListener("click", function(){ if(cur>0){cur--;renderCatFlow(card);} });
+  card.querySelector("#qNext").addEventListener("click", function(){ if(A.zip) catNext(); });
+  card.querySelector("#qNext").disabled = !A.zip;
+  zn_();
+}
+function catNext(){ if(cur>=catSteps().length-1){ finished=true; renderCatFlow(document.getElementById("flowCard")); renderSummary(); document.getElementById("flowCard").scrollIntoView({behavior:"smooth",block:"nearest"}); } else { cur++; renderCatFlow(document.getElementById("flowCard")); } renderDiagram(); }
+function catBack(card){ if(cur>0){ cur--; renderCatFlow(card); } }
+function renderCatPhotos(card, s){
+  var c = ensureCat();
+  var shots = CAT_SHOTS[trade]||[];
+  var wide = c.photos.filter(function(p){return p.kind==="wide";})[0];
+  card.innerHTML = catHead(s, '<p class="qhelp">Your actual room — the renders happen on this photo, so the angle, the light and everything we\'re not touching stay exactly as they are.</p>')+
+    '<div id="qBody"></div>'+catNav(cur>0,"Next →");
+  var box = card.querySelector("#qBody");
+  var h = "";
+  shots.forEach(function(sh, i){
+    var got = c.photos.filter(function(p){return p.kind===sh.kind && p.label===sh.label;});
+    h += '<div class="cat-shot"><div class="st">'+sh.label+'</div>'+
+      (got.length?'<img src="'+got[got.length-1].data+'" alt="">':'<span style="color:var(--muted);font-size:12.5px">not yet</span>')+
+      '<button class="btn" data-shot="'+i+'">'+(got.length?"Retake":"Take photo")+'</button>'+
+      '<button class="btn" data-lib="'+i+'">Choose from library</button></div>';
+  });
+  box.innerHTML = h + '<div class="note" style="margin-top:10px">Photos land on the rep\'s screen the moment they\'re taken — nothing leaves this device except into the shared build.</div>';
+  box.querySelectorAll("[data-shot]").forEach(function(b){ b.addEventListener("click", function(){ catShoot(shots[+b.dataset.shot]); }); });
+  box.querySelectorAll("[data-lib]").forEach(function(b){ b.addEventListener("click", function(){ catPickLib(shots[+b.dataset.lib]); }); });
+  card.querySelector("#qBack").addEventListener("click", function(){ catBack(card); });
+  var nx = card.querySelector("#qNext"); nx.disabled = !wide; nx.addEventListener("click", catNext);
+}
+var catPendingShot = null;
+function catShoot(sh){
+  catPendingShot = sh;
+  document.getElementById("camNote").textContent = sh.label+" — line it up and tap capture.";
+  document.getElementById("camShot").disabled = false;
+  document.getElementById("camCover").hidden = false;
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    document.getElementById("camNote").textContent = "This browser can't open a camera — use Choose from library instead.";
+    document.getElementById("camShot").disabled = true; return;
+  }
+  navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false}).then(function(st){
+    camStream = st; document.getElementById("camVideo").srcObject = st;
+  }).catch(function(){ document.getElementById("camNote").textContent = "Camera isn't available — use Choose from library instead."; document.getElementById("camShot").disabled = true; });
+}
+function catPickLib(sh){
+  catPendingShot = sh;
+  var inp = document.createElement("input"); inp.type="file"; inp.accept="image/*";
+  inp.addEventListener("change", function(){
+    var f = inp.files && inp.files[0]; if(!f) return;
+    var rd = new FileReader();
+    rd.onload = function(){ catStorePhoto(sh, rd.result); };
+    rd.readAsDataURL(f);
+  });
+  inp.click();
+}
+function catStorePhoto(sh, dataUrl){
+  /* downscale like the question camera — keep the record light */
+  var img = new Image();
+  img.onload = function(){
+    var sc = Math.min(1, 900/img.width);
+    var c = document.createElement("canvas");
+    c.width = Math.round(img.width*sc); c.height = Math.round(img.height*sc);
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+    ensureCat().photos.push({kind:sh.kind, label:sh.label, data:c.toDataURL("image/jpeg",.72)});
+    catPendingShot = null;
+    catInvalidateOptions();
+    queueState(); renderCatFlow(document.getElementById("flowCard")); renderDiagram(); renderSummary();
+    buzz(8);
+  };
+  img.src = dataUrl;
+}
+/* capturePhoto routes to the catalog store when a cat shot is pending */
+function catCapture(){
+  var v = document.getElementById("camVideo");
+  if(!camStream || !v.videoWidth) return;
+  var sc = Math.min(1, 900/v.videoWidth);
+  var c = document.createElement("canvas");
+  c.width = Math.round(v.videoWidth*sc); c.height = Math.round(v.videoHeight*sc);
+  c.getContext("2d").drawImage(v,0,0,c.width,c.height);
+  catStorePhoto(catPendingShot, c.toDataURL("image/jpeg",.72));
+  closeCamera();
+}
+function renderCatScope(card, s){
+  var it = s.item, c = ensureCat();
+  var cur = c.scope[it.id];
+  var sub = it.sub ? ' <span class="carryflag">includes plumbing rough-in</span>' : "";
+  card.innerHTML = catHead(s, '<p class="qhelp">Pick what the scope covers — plain choices, and the estimate prices from these, never from the photo.'+sub+'</p>')+
+    '<div id="qBody"></div>'+catNav(cur>0,"Next →");
+  var box = card.querySelector("#qBody");
+  box.innerHTML = '<div class="chips">'+it.opts.map(function(o){
+    return '<button data-v="'+o+'" class="'+(o===cur?"active":"")+'">'+o+'</button>';
+  }).join("")+'</div>'+
+  '<div class="note" style="margin-top:10px">Not sure yet? '+(isCustomerView()?"Tell your rep — it goes on the still-needed list.":"Skip it — it lands on the still-needed list like any open item.")+'</div>';
+  box.querySelectorAll("button").forEach(function(b){
+    b.addEventListener("click", function(){
+      c.scope[it.id] = b.dataset.v; delete c.skipped[it.id];
+      catInvalidateOptions();
+      queueState(); renderCatFlow(card); renderSummary();
+      setTimeout(function(){ catNext(); }, 450);
+    });
+  });
+  card.querySelector("#qBack").addEventListener("click", function(){ catBack(card); });
+  var nx = card.querySelector("#qNext"); nx.disabled = !cur; nx.addEventListener("click", catNext);
+  if(!isCustomerView() && !cur){
+    var sk = document.createElement("button"); sk.className="btn"; sk.textContent="Skip";
+    sk.addEventListener("click", function(){ c.skipped[it.id]=true; catInvalidateOptions(); queueState(); renderSummary(); catNext(); });
+    card.querySelector(".qnav").insertBefore(sk, card.querySelector(".spacer"));
+  }
+}
+function renderCatItems(card, s){
+  var c = ensureCat();
+  card.innerHTML = catHead(s, '<p class="qhelp">Found a faucet, tile, or vanity somewhere else? Add it by link or photo — it lands on the scope with its source, and its listing price when the listing states one (kept distinct from price-book lines).</p>')+
+    '<div id="qBody"></div>'+catNav(cur>0, cur===catSteps().length-2 ? "See the options →" : "Next →");
+  var box = card.querySelector("#qBody");
+  function listHTML(){
+    return '<div class="cat-items">'+(c.custItems.length? c.custItems.map(function(ci){
+      return '<div class="cat-item"><div style="flex:1;min-width:0"><b>'+escH(ci.name)+'</b>'+
+        (ci.link?'<div class="src">'+escH(ci.link)+'</div>':"")+
+        (ci.photo?'<img src="'+ci.photo+'" style="width:44px;height:44px;object-fit:cover;border-radius:6px;margin-top:4px">':"")+'</div>'+
+        '<span class="price">'+(ci.price?("$"+ci.price):"no price listed")+'</span></div>';
+    }).join("") : '<div class="note">Nothing added yet — that\'s fine.</div>')+'</div>';
+  }
+  box.innerHTML = listHTML() +
+    '<div class="opt-label" style="margin-top:12px">Add a customer-supplied item</div>'+
+    '<div class="ziprow"><input id="ciName" type="text" placeholder="Product name" style="text-align:left"></div>'+
+    '<div class="ziprow"><input id="ciLink" type="url" placeholder="Source link (optional)" style="text-align:left;font-size:14px;font-weight:600"></div>'+
+    '<div class="ziprow"><input id="ciPrice" type="text" inputmode="decimal" placeholder="Listing price $ (optional)" style="text-align:left;font-size:14px;font-weight:600"><button class="btn" id="ciPhoto">Photo</button><button class="btn" id="ciAdd">Add</button></div>';
+  var ciPhotoBtn = box.querySelector("#ciPhoto");
+  ciPhotoBtn.addEventListener("click", function(){ catPickItemPhoto(); });
+  box.querySelector("#ciAdd").addEventListener("click", function(){
+    var nm = box.querySelector("#ciName").value.trim();
+    if(!nm){ box.querySelector("#ciName").focus(); return; }
+    var pr = parseFloat(box.querySelector("#ciPrice").value);
+    c.custItems.push({id:"ci"+Date.now(), name:nm, link:box.querySelector("#ciLink").value.trim()||null,
+      price:isNaN(pr)?null:pr, photo:catPendingItemPhoto||null});
+    catPendingItemPhoto = null;
+    catInvalidateOptions();
+    queueState(); renderCatFlow(card); renderSummary();
+  });
+  card.querySelector("#qBack").addEventListener("click", function(){ catBack(card); });
+  card.querySelector("#qNext").addEventListener("click", catNext);
+}
+var catPendingItemPhoto = null;
+function catPickItemPhoto(){
+  var inp = document.createElement("input"); inp.type="file"; inp.accept="image/*";
+  inp.addEventListener("change", function(){
+    var f = inp.files && inp.files[0]; if(!f) return;
+    var rd = new FileReader();
+    rd.onload = function(){
+      var img = new Image();
+      img.onload = function(){
+        var sc = Math.min(1, 400/img.width);
+        var c = document.createElement("canvas");
+        c.width = Math.round(img.width*sc); c.height = Math.round(img.height*sc);
+        c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+        catPendingItemPhoto = c.toDataURL("image/jpeg",.72);
+      };
+      img.src = rd.result;
+    };
+    rd.readAsDataURL(f);
+  });
+  inp.click();
+}
+/* ---- the three options, walked one at a time ---- */
+function renderCatOptions(card, s){
+  var c = ensureCat();
+  var scopeDone = Object.keys(c.scope).length + (c.skipped?Object.keys(c.skipped).length:0);
+  var html = catHead(s, '<p class="qhelp">Three levels of the same scope — never three different scopes. The rep walks them one at a time; you watch your own room become each option. The estimate prices from the scope record, not the picture.</p>')+'<div id="qBody"></div>';
+  var box = "";
+  c.options.forEach(function(opt, i){
+    var est = opt.est || estFor(opt);
+    if(!opt.est) { opt.est = est; }
+    var r = opt.render || {state:"idle"};
+    var shell = catShellPhoto();
+    var renderImg = r.state==="done" && r.url ? '<div class="cat-render"><img src="'+r.url+'" alt="Option '+opt.id+' render"></div>' : "";
+    var renderNote = r.state==="queued" ? '<span class="cat-tag">Rendering…</span>'
+      : r.state==="failed" ? '<span class="cat-tag">Render pending</span>'
+      : r.state==="idle" ? '<span class="cat-tag">Render starts on the rep\'s screen</span>' : "";
+    var layoutTag = opt.layoutChange ? '<span class="cat-tag">Layout change — artist\'s view</span>' : "";
+    var estHTML = (est.pending ? '<div class="est-line"><span><b>Estimate pending</b> — price book not fully loaded</span></div>' : "")+
+      est.lines.map(function(L){
+        return '<div class="est-line"><span>'+escH(L.label)+'</span><span class="amt">'+(L.amt===null||L.amt===undefined?"—":"$"+L.amt)+'</span></div>';
+      }).join("")+
+      (est.pending ? "" : '<div class="est-total"><span>Total</span><span class="amt">$'+est.total+'</span></div>');
+    var cb = cashBackFor(est.pending?null:est.total);
+    var subLines = (CAT_SCOPE[trade]||[]).filter(function(it){return it.sub && c.scope[it.id];})
+      .map(function(it){return "Plumbing rough-in — "+it.label+": "+c.scope[it.id];});
+    box += '<div class="cat-opt'+(opt.finalist?" finalist":"")+'" data-opt="'+i+'">'+
+      '<h3>'+opt.name+(opt.finalist?' ✓ finalist':'')+'</h3>'+
+      '<div class="cat-shell">'+(shell?'<img src="'+shell+'" alt="Your room">':'<div style="padding:30px;text-align:center;color:var(--muted)">Add the room photo to see renders on the shell</div>')+renderImg+renderNote+layoutTag+'</div>'+
+      '<div class="cat-est">'+estHTML+'</div>'+
+      '<div class="cat-cb">'+escH(cb.text)+'</div>'+
+      (subLines.length?'<div class="cat-sub"><b>Under the surface:</b> '+subLines.map(escH).join(" · ")+''+
+        ' <button class="btn" data-sub="'+i+'" style="padding:4px 10px;font-size:12px">Spec view</button></div>':'')+
+      (!isCustomerView()?'<div class="qnav" style="margin-top:10px"><button class="btn'+(opt.finalist?" primary":"")+'" data-fin="'+i+'">'+(opt.finalist?"✓ Finalist":"Mark finalist")+'</button></div>':"")+
+      '</div>';
+  });
+  card.innerHTML = html+'<div id="qBody">'+box+'</div>'+
+    '<div class="qnav"><button class="btn" id="qBack">← Back</button><span class="spacer"></span>'+
+    (isCustomerView()?"":'<button class="btn" id="sendFin" '+(c.options.some(function(o){return o.finalist;})?"":"disabled")+'>Send finalists</button>')+
+    '<button class="btn primary" id="qNext">Finish →</button></div>'+
+    '<div id="sendNote"></div>';
+  /* fire renders for options the rep is looking at — async, never blocking */
+  c.options.forEach(function(opt,i){ if((opt.render||{}).state==="idle") maybeRenderOption(i); });
+  card.querySelectorAll("[data-fin]").forEach(function(b){
+    b.addEventListener("click", function(){
+      var i=+b.dataset.fin; var fin=c.options.filter(function(o){return o.finalist;});
+      if(c.options[i].finalist){ c.options[i].finalist=false; }
+      else if(fin.length<3){ c.options[i].finalist=true; }
+      queueState(); renderCatFlow(card); renderSummary(); buzz(10);
+    });
+  });
+  card.querySelectorAll("[data-sub]").forEach(function(b){
+    b.addEventListener("click", function(){
+      var i=+b.dataset.sub; var opt=c.options[i];
+      var sub = opt.subSpec || (opt.subSpec = buildSubSpec(opt));
+      var note = document.getElementById("sendNote");
+      note.innerHTML = '<div class="cat-sub" style="background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px"><b>'+opt.name+' — under the surface</b><br>'+sub+'</div>';
+    });
+  });
+  var sendBtn = card.querySelector("#sendFin");
+  if(sendBtn) sendBtn.addEventListener("click", function(){
+    var fins = c.options.filter(function(o){return o.finalist;}).map(function(o){return o.id;});
+    if(!fins.length) return;
+    c.sends.push({options:fins.slice(), ts:Date.now()});
+    queueState(); renderCatFlow(card); renderSummary(); buzz(12);
+    document.getElementById("sendNote").innerHTML = '<div class="note"><b>Finalists sent.</b> The package — renders + itemized estimates for the marked options — is on the record and in the customer\'s share.</div>';
+  });
+  card.querySelector("#qBack").addEventListener("click", function(){ catBack(card); });
+  card.querySelector("#qNext").addEventListener("click", function(){ catNext(); });
+}
+function buildSubSpec(opt){
+  var c = ensureCat(); var lines = [];
+  (CAT_SCOPE[trade]||[]).forEach(function(it){
+    if(it.sub && c.scope[it.id]) lines.push("• "+it.label+": "+c.scope[it.id]+" — rough-in, supply and finish");
+  });
+  if(!lines.length) lines.push("• No plumbing rough-in in this scope");
+  return lines.join("<br>")+'<div class="cat-tag" style="position:static;margin-top:6px;display:inline-block">Cutaway — artist\'s view</div>';
+}
+function renderCatFinish(card){
+  var c = cat||{};
+  card.innerHTML = '<div class="partline"><span class="partchip">Done</span><span class="stepcount">Catalog build complete</span></div>'+
+    '<div class="prog"><i style="width:100%"></i></div>'+
+    '<p class="qtext">That\'s the '+tradeName(trade).toLowerCase()+' build.</p>'+
+    '<p class="qhelp">Photo, scope, three options with renders and itemized estimates — one record. The summary carries what the customer keeps; the rep sends the finalists from the options step.</p>'+
+    '<div class="qnav"><button class="btn" id="qBack">← Back to options</button><span class="spacer"></span><button class="btn primary" id="fSheet">Open the build summary</button></div>';
+  card.querySelector("#qBack").addEventListener("click", function(){ finished=false; cur=catSteps().length-1; renderCatFlow(card); });
+  card.querySelector("#fSheet").addEventListener("click", openSheet);
+}
+/* catalog summary bits for the sticky panel */
+function renderCatSummaryPanel(){
+  var c = cat||{};
+  var answeredN = Object.keys(c.scope||{}).length;
+  var inc = document.getElementById("incList");
+  if(inc){
+    var rows = "";
+    (CAT_SCOPE[trade]||[]).forEach(function(it){
+      var done = !!c.scope[it.id], sk = !!(c.skipped&&c.skipped[it.id]);
+      rows += '<li class="'+(done?"tappable":"missing")+'"><span class="ck">'+(done?"✓":"—")+'</span><span>'+it.label+'</span><span class="spec">'+(done?escH(c.scope[it.id]):(sk?"Skipped":"Not asked yet"))+'</span></li>';
+    });
+    (c.custItems||[]).forEach(function(ci){
+      rows += '<li class="tappable"><span class="ck">✓</span><span>Customer item — '+escH(ci.name)+'</span><span class="spec">'+(ci.price?"$"+ci.price:"no price")+'</span></li>';
+    });
+    (c.options||[]).forEach(function(o){
+      var st = o.finalist ? "Finalist" : (o.est&&o.est.pending ? "Estimate pending" : (o.est?"Priced":"—"));
+      rows += '<li class="'+(o.finalist?"tappable":"missing")+'"><span class="ck">'+(o.finalist?"✓":"—")+'</span><span>'+o.name+'</span><span class="spec">'+st+'</span></li>';
+    });
+    inc.innerHTML = rows;
+  }
+  var cl = document.getElementById("countPieces"); if(cl) cl.textContent = answeredN;
+  var ck = document.getElementById("countKw"); if(ck) ck.textContent = (c.options||[]).filter(function(o){return o.est&&!o.est.pending;}).length+" priced";
+  var ch = document.getElementById("countKwh"); if(ch) ch.textContent = (c.custItems||[]).length+" added";
+  var cb = document.getElementById("compareBox");
+  if(cb) cb.innerHTML = "<h3>"+tradeName(trade)+" build</h3><p>"+(catGaps().length? catGaps().length+" scope item"+(catGaps().length>1?"s":"")+" skipped — on the still-needed list.":"Every scope line has a pick.")+" Options, renders and estimates live in the flow.</p>";
+  var ll = document.getElementById("loadList"); if(ll) ll.innerHTML = "";
+  var lt = document.getElementById("loadTotals"); if(lt) lt.innerHTML = "";
+  var gaps = catGaps();
+  var gcard = document.getElementById("gapCard");
+  if(!gaps.length){ gcard.style.display="none"; }
+  else {
+    gcard.style.display=""; gcard.className="card gapcard";
+    gcard.innerHTML = "<h2>Still needed</h2><p class='sub'>Skipped scope items — plain labels here; the detail stays on the rep screen.</p>"+
+      '<ul class="gaps">'+gaps.map(function(it){
+        return '<li><span class="warn">⚠</span><span>'+escH(it.label)+'</span><span class="todo">'+(isCustomerView()?"To confirm":"Skipped")+'</span></li>';
+      }).join("")+"</ul>";
+  }
+}
+/* ---- catalog documents: spec, print sheet, email — the bound record ---- */
+function catSpecText(){
+  var c = cat||{}; var L=[];
+  L.push(isCustomerView() ? "VIRTUAL QUOTE — "+tradeName(trade).toUpperCase()+" build · scope, renders & estimate" : "AFTERLOOK "+tradeName(trade).toUpperCase()+" SPEC — scope, renders & estimate");
+  L.push("Mode: "+(isCustomerView()?"Virtual quote":"Catalog build-out"));
+  var cnl = customerNameLine(); if(cnl) L.push(cnl);
+  if(answered("zip")) L.push("• Service branch: "+specFor("zip"));
+  L.push("");
+  L.push("SCOPE");
+  (CAT_SCOPE[trade]||[]).forEach(function(it){
+    if(c.scope&&c.scope[it.id]) L.push("• "+it.label+": "+c.scope[it.id]);
+    else if(c.skipped&&c.skipped[it.id]) L.push("• "+it.label+": SKIPPED — still needed");
+  });
+  (c.custItems||[]).forEach(function(ci){
+    L.push("• Customer-supplied: "+ci.name+(ci.link?" ("+ci.link+")":"")+(ci.price?" — listing price $"+ci.price:" — no listing price"));
+  });
+  L.push("");
+  L.push("OPTIONS — renders on the customer's shell photo");
+  (c.options||[]).forEach(function(o){
+    L.push("• "+o.name+(o.finalist?" (finalist)":"")+(o.layoutChange?" — layout change, artist's view":""));
+    if(o.render&&o.render.state==="done"&&o.render.url) L.push("  render: "+o.render.url);
+    else L.push("  render: "+(o.render?(o.render.state==="queued"?"rendering":"render pending"):"not started"));
+    var est = o.est||estFor(o);
+    if(est.pending) L.push("  estimate: PENDING — price book not fully loaded");
+    else {
+      est.lines.forEach(function(Ln){ L.push("  • "+Ln.label+": "+(Ln.amt===null?"—":"$"+Ln.amt)); });
+      L.push("  total: $"+est.total);
+      L.push("  "+cashBackFor(est.total).text);
+    }
+    var subs = (CAT_SCOPE[trade]||[]).filter(function(it){return it.sub&&c.scope&&c.scope[it.id];});
+    if(subs.length) L.push("  under the surface: "+subs.map(function(it){return it.label+" — "+c.scope[it.id];}).join(" · "));
+  });
+  if((c.sends||[]).length){
+    L.push("");
+    L.push("SENDS");
+    c.sends.forEach(function(s){ L.push("• "+new Date(s.ts).toLocaleString()+" — options "+s.options.join(", ")); });
+  }
+  var gaps = catGaps();
+  if(gaps.length){ L.push(""); L.push("STILL NEEDED:"); gaps.forEach(function(it){ L.push("• "+it.label); }); }
+  return L.join("\n");
+}
+function catSheetHTML(){
+  var c = cat||{}; var dateStr = new Date().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"});
+  var h = '<h1>'+(isCustomerView()?"Virtual Quote — your "+tradeName(trade).toLowerCase()+" build":"AfterLook "+tradeName(trade)+" — summary")+'</h1>'+
+    '<p class="sh-meta">'+dateStr+' · Built question by question from the answers · photo, scope, renders and estimates are one record.</p>';
+  var cnl = customerNameLine(); if(cnl) h += '<p class="sh-p"><b>Customer:</b> '+cnl.slice(10).replace(/&/g,"&amp;").replace(/</g,"&lt;")+'</p>';
+  var shell = catShellPhoto();
+  if(shell) h += '<h2>The shell — your room, locked</h2><p class="sh-p"><img src="'+shell+'" style="max-width:340px;border-radius:10px"></p>';
+  h += '<h2>Scope</h2><ul class="sh-list">'+(CAT_SCOPE[trade]||[]).map(function(it){
+    if(c.scope&&c.scope[it.id]) return '<li><span>'+it.label+'</span><span>'+escH(c.scope[it.id])+'</span></li>';
+    if(c.skipped&&c.skipped[it.id]) return '<li><span>'+it.label+'</span><span>Still needed</span></li>';
+    return "";
+  }).join("")+(c.custItems||[]).map(function(ci){
+    return '<li><span>Customer item — '+escH(ci.name)+'</span><span>'+(ci.price?"$"+ci.price+" listing":"no price listed")+'</span></li>';
+  }).join("")+'</ul>';
+  h += '<h2>Options</h2>';
+  (c.options||[]).forEach(function(o){
+    h += '<h3 style="margin:14px 0 4px">'+o.name+(o.finalist?' — finalist':'')+'</h3>';
+    var r = o.render||{};
+    if(r.state==="done"&&r.url) h += '<p class="sh-p"><img src="'+r.url+'" style="max-width:340px;border-radius:10px"></p>';
+    else h += '<p class="sh-p">Render '+(r.state==="queued"?"in progress":(r.state==="failed"?"pending":"not started"))+'</p>';
+    var est = o.est||estFor(o);
+    if(est.pending) h += '<p class="sh-p"><b>Estimate pending</b> — price book not fully loaded.</p>';
+    else {
+      h += '<ul class="sh-list">'+est.lines.map(function(Ln){return '<li><span>'+escH(Ln.label)+'</span><span>'+(Ln.amt===null?"—":"$"+Ln.amt)+'</span></li>';}).join("")+
+        '<li><span><b>Total</b></span><span><b>$'+est.total+'</b></span></li></ul>'+
+        '<p class="sh-p">'+escH(cashBackFor(est.total).text)+'</p>';
+    }
+    var subs = (CAT_SCOPE[trade]||[]).filter(function(it){return it.sub&&c.scope&&c.scope[it.id];});
+    if(subs.length) h += '<p class="sh-p"><b>Under the surface:</b> '+subs.map(function(it){return escH(it.label+" — "+c.scope[it.id]);}).join(" · ")+'</p>';
+  });
+  var gaps = catGaps();
+  if(gaps.length) h += '<h2>Still needed</h2><ul class="sh-list">'+gaps.map(function(it){return '<li><span>'+escH(it.label)+'</span><span>To confirm</span></li>';}).join("")+'</ul>';
+  if((c.sends||[]).length) h += '<h2>Sends</h2><ul class="sh-list">'+c.sends.map(function(s){return '<li><span>Finalists '+s.options.join(", ")+'</span><span>'+new Date(s.ts).toLocaleDateString()+'</span></li>';}).join("")+'</ul>';
+  h += '<h2>Next step</h2><p class="sh-p">Walk through this build yourself: <b>'+summaryLink().replace(/&/g,"&amp;").replace(/</g,"&lt;")+'</b></p>';
+  return h;
+}
+function catEmailText(){
+  var c = cat||{}; var L=[];
+  L.push(tradeName(trade).toUpperCase()+" BUILD — SUMMARY");
+  L.push(new Date().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"}));
+  var cnl = customerNameLine(); if(cnl) L.push(cnl);
+  L.push(""); L.push("SCOPE");
+  (CAT_SCOPE[trade]||[]).forEach(function(it){ if(c.scope&&c.scope[it.id]) L.push("- "+it.label+": "+c.scope[it.id]); });
+  (c.custItems||[]).forEach(function(ci){ L.push("- Customer-supplied: "+ci.name+(ci.price?" — listing price $"+ci.price:"")); });
+  L.push(""); L.push("OPTIONS");
+  (c.options||[]).forEach(function(o){
+    L.push(o.name+(o.finalist?" (finalist)":""));
+    var est=o.est||estFor(o);
+    if(est.pending) L.push("  Estimate pending — price book not fully loaded");
+    else { est.lines.forEach(function(Ln){L.push("  - "+Ln.label+": "+(Ln.amt===null?"—":"$"+Ln.amt));}); L.push("  Total: $"+est.total); L.push("  "+cashBackFor(est.total).text); }
+    if(o.render&&o.render.url) L.push("  Render: "+o.render.url);
+  });
+  var gaps=catGaps(); if(gaps.length){L.push("");L.push("STILL NEEDED");gaps.forEach(function(it){L.push("- "+it.label);});}
+  L.push(""); L.push("Walk through the build yourself: "+summaryLink());
+  return L.join("\n");
+}
+/* ---- trade selector ---- */
+function setTrade(t){
+  if(t===trade) { paintTradeBar(); return; }
+  /* a new trade is a new build — resetAll clears everything including the
+     trade itself, so the pick lands after the reset */
+  var keepName = custName;
+  resetAll();
+  trade = t; custName = keepName;
+  if(isCatalog()) ensureCat(); else cat = null;
+  paintTradeBar(); queueState();
+  renderFlow(); renderDiagram(); renderSummary();
+}
+function paintTradeBar(){
+  var bar = document.getElementById("tradeBar"); if(!bar) return;
+  bar.querySelectorAll(".tbtn").forEach(function(b){ b.classList.toggle("active", b.dataset.trade===trade); });
+}
+document.querySelectorAll("#tradeBar .tbtn").forEach(function(b){
+  b.addEventListener("click", function(){ if(!b.disabled) setTrade(b.dataset.trade); });
+});
+/* ---- price book admin (rep-side, localStorage, collapsed) ---- */
+var pbOpen = false;
+function renderPriceBook(){
+  var body = document.getElementById("pbBody"); if(!body) return;
+  var pb = priceBook();
+  var html = "";
+  ["kitchen","bathroom"].forEach(function(t){
+    html += '<div class="opt-label" style="margin-top:10px">'+tradeName(t)+'</div><div class="pb-grid">';
+    html += '<div class="pb-row" style="font-weight:800"><span>Scope item</span><span>Opt 1</span><span>Opt 2</span><span>Opt 3</span></div>';
+    (CAT_SCOPE[t]||[]).forEach(function(it){
+      var row = (pb[t]&&pb[t][it.id])||{};
+      html += '<div class="pb-row"><span>'+it.label+'</span>'+
+        [1,2,3].map(function(k){ return '<input data-pb="'+t+'|'+it.id+'|'+k+'" type="text" inputmode="decimal" placeholder="—" value="'+(row[k]!==undefined?row[k]:"")+'">'; }).join("")+
+        '</div>';
+    });
+    html += '</div>';
+  });
+  html += '<div class="opt-label" style="margin-top:14px">Cash-back plan</div>'+
+    '<div class="ziprow"><input id="pbRate" type="text" inputmode="decimal" placeholder="Plan monthly rate $ (empty = timeline pending)" value="'+(planRate()||"")+'" style="text-align:left"></div>'+
+    '<div class="ziprow"><input id="pbQuote" type="text" inputmode="decimal" placeholder="Comparable competitor quote $ (optional, for this build)" value="'+(ensureCat().compQuote||"")+'" style="text-align:left"></div>'+
+    '<div class="note" style="margin-top:8px">Prices live only on this device — they price the estimate lines, never the customer\'s raw book. Empty fields mean "Price book not loaded" / "Estimate pending".</div>';
+  body.innerHTML = html;
+  body.querySelectorAll("[data-pb]").forEach(function(inp){
+    inp.addEventListener("change", function(){
+      var p = inp.dataset.pb.split("|"); var t=p[0], it=p[1], k=p[2];
+      var b = priceBook(); if(!b[t]) b[t]={}; if(!b[t][it]) b[t][it]={};
+      var v = parseFloat(inp.value); b[t][it][k] = isNaN(v)?undefined:v;
+      try{ localStorage.setItem("bldPB", JSON.stringify(b)); }catch(e){}
+      if(cat && cat.options) cat.options.forEach(function(o){ o.est=null; });
+      queueState(); renderSummary();
+    });
+  });
+  var rateInp = document.getElementById("pbRate");
+  if(rateInp) rateInp.addEventListener("change", function(){
+    try{ localStorage.setItem("bldPlanRate", rateInp.value); }catch(e){}
+    if(cat && cat.options) cat.options.forEach(function(o){ o.est=null; });
+    queueState(); renderSummary();
+  });
+  var qInp = document.getElementById("pbQuote");
+  if(qInp) qInp.addEventListener("change", function(){
+    var v = parseFloat(qInp.value); ensureCat().compQuote = isNaN(v)?null:v;
+    queueState(); renderSummary();
+  });
+}
+document.getElementById("pbStrip").addEventListener("click", function(){
+  pbOpen = !pbOpen;
+  var card = document.getElementById("pbCard");
+  card.classList.toggle("open", pbOpen); card.classList.toggle("closed", !pbOpen);
+  if(pbOpen) renderPriceBook();
 });
 
 /* ================= live co-drive session =================
@@ -2432,27 +3185,38 @@ var VIEW_TEXT = {
 function paintName(){
   var cust = isCustomerView();
   var v = cust ? "cust" : "rep";
+  var catMode = isCatalog();
   document.title = cust ? "Virtual Quote — Home Backup, Live with Your Rep"
     : (LS.code && custName ? "Build-Out — "+custName : "Build-Out — Home Backup System Builder");
   var b = document.getElementById("brandName");
   if(b){
     var zb = answered("zip") ? branchFor(A.zip) : null;
     var zMiss = answered("zip") && !zb;
-    b.textContent = cust ? "Virtual Quote"+(zb?" — "+zb:"")
+    if(catMode) b.textContent = cust ? "Virtual Quote — "+tradeName(trade) : "Build-Out — "+tradeName(trade);
+    else b.textContent = cust ? "Virtual Quote"+(zb?" — "+zb:"")
                         : "Build-Out"+(zb?" — "+zb:(zMiss?" — unmatched ZIP":""));
   }
+  /* the trade selector is the rep's front door — customers never see it;
+     the rehash/POTP modebar only exists in generator mode */
+  var tb = document.getElementById("tradeBar"); if(tb) tb.hidden = cust;
+  var mb = document.querySelector(".modebar"); if(mb) mb.style.display = catMode ? "none" : "";
+  var ll = document.getElementById("liveLabel");
+  if(ll && LS.code) ll.textContent = (LS.role==="rep" ? "You're hosting" : "Live session") + (catMode ? " · "+tradeName(trade) : "");
   var hs = document.getElementById("heroSub"); if(hs) hs.innerHTML = VIEW_TEXT.hero[v];
   var ft = document.getElementById("footText"); if(ft) ft.innerHTML = VIEW_TEXT.foot[v];
   var seg = document.querySelector(".modeseg"); if(seg) seg.setAttribute("aria-label", cust ? "Mode" : "Build-out mode");
   var mr = document.getElementById("modeRehash");
   if(mr) mr.innerHTML = (cust ? "Rehash" : "Rehash build-out")+"<small>Full questionnaire · builds the accurate quote · runs the virtual appointment</small>";
   var sc = document.getElementById("sessCard"); if(sc) sc.hidden = cust;
+  var pb = document.getElementById("pbCard"); if(pb) pb.hidden = cust;
+  var pc = document.getElementById("pbCount"); if(pc) pc.textContent = cust ? "" : "rep-side · this device";
   var ln = document.getElementById("liveName");
   if(ln){
     ln.hidden = !LS.code;
     if(LS.code) ln.textContent = cust ? (custName || "Add your name") : "With: "+(custName || "name not entered");
   }
   paintMode();
+  paintTradeBar();
 }
 
 /* ---------- customer name at join ----------
@@ -2519,6 +3283,7 @@ function customerNameLine(){
   return null;
 }
 function escH(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+function buzz(ms){ try{ if(navigator.vibrate) navigator.vibrate(ms); }catch(e){} }
 
 /* ---------- rep session list ----------
    Sessions this browser has hosted, persisted in localStorage; progress
@@ -2548,6 +3313,13 @@ function timeAgo(ts){
 function progressFor(st){
   if(!st || typeof st!=="object") return "—";
   if(st.finished) return "Completed";
+  if(st.trade==="kitchen"||st.trade==="bathroom"){
+    var sc = st.cat||{};
+    var total = 2 + (CAT_SCOPE[st.trade]||[]).length + 2;
+    var n = Math.min((parseInt(st.cur)||0)+1, total);
+    var x = (st.A&&st.A.zip?1:0) + ((sc.photos||[]).length?1:0) + Object.keys(sc.scope||{}).length + ((sc.custItems||[]).length?1:0);
+    return "On step "+n+" of "+total+" · "+x+" answered";
+  }
   var sA=A, sH=hard, sM=mode;
   try{
     A = st.A||{}; hard = st.hard||{}; mode = st.mode==="potp" ? "potp" : "rehash";
@@ -2583,11 +3355,12 @@ function sessRowHTML(code){
   var st = c && c.exists ? c.state : null;
   var nm = st && st.custName ? st.custName : "name not entered";
   var br = st && st.A && st.A.zip ? branchFor(st.A.zip) : null;
+  var tr = st && (st.trade==="kitchen"||st.trade==="bathroom") ? " · "+tradeName(st.trade) : "";
   var prog = !c ? "checking…" : (c.exists ? progressFor(st) : "session unavailable");
   var act = st && st.ts ? " · active "+timeAgo(st.ts) : "";
   return '<div class="sess-row" data-code="'+code+'">'+
     '<button class="sess-main" type="button"><b>'+escH(nm)+'</b>'+
-    '<span class="sess-meta"><code>'+code+'</code>'+(br?' · '+escH(br):'')+' · '+prog+act+'</span></button>'+
+    '<span class="sess-meta"><code>'+code+'</code>'+tr+(br?' · '+escH(br):'')+' · '+prog+act+'</span></button>'+
     '<button class="btn sess-resend" type="button">Resend link</button></div>';
 }
 function renderSessionList(){
@@ -2639,11 +3412,11 @@ async function refreshSessionList(){
   renderSessionList();
 }
 function sessionState(){
-  return {A:A, hard:hard, mode:mode, cur:cur, finished:finished, outage:outage, cameFromPotp:cameFromPotp, carriedGaps:carriedGaps, skipped:skipped, inHome:inHome, photos:photos, meas:meas, custName:custName, ts:Date.now()};
+  return {A:A, hard:hard, mode:mode, cur:cur, finished:finished, outage:outage, cameFromPotp:cameFromPotp, carriedGaps:carriedGaps, skipped:skipped, inHome:inHome, photos:photos, meas:meas, custName:custName, trade:trade, cat:cat, ts:Date.now()};
 }
 function hasLocalState(){
   return finished || cur>0 || cameFromPotp || outage || mode==="potp" ||
-    Object.keys(A).length>0 || Object.keys(hard).length>0 || !!meas;
+    Object.keys(A).length>0 || Object.keys(hard).length>0 || !!meas || !!cat;
 }
 function queueState(){
   if(LS.applying || !LS.ws || LS.ws.readyState!==1) return;
@@ -2668,6 +3441,8 @@ function applyRemote(msg){
     photos = s.photos && typeof s.photos==="object" ? s.photos : {};
     meas = s.meas || null;
     custName = s.custName || "";
+    trade = s.trade==="kitchen"||s.trade==="bathroom" ? s.trade : "generator";
+    cat = s.cat || null;
     paintMode();
     var list = steps();
     if(cur<0) cur = 0; if(cur>=list.length) cur = Math.max(0, list.length-1);
@@ -2705,6 +3480,8 @@ function connectLive(code, role){
   var proto = location.protocol==="https:" ? "wss:" : "ws:";
   var ws = new WebSocket(proto+"//"+location.host+"/api/ws?code="+encodeURIComponent(code));
   LS.ws = ws;
+  /* keep the screen awake for the live session where supported */
+  try{ if(navigator.wakeLock) navigator.wakeLock.request("screen").then(function(l){ LS.wakeLock = l; }).catch(function(){}); }catch(e){}
   LS.gotSnapshot = false;
   ws.onopen = function(){
     /* push local state first only if this side actually has one — a fresh
@@ -2763,6 +3540,7 @@ document.getElementById("liveLeave").addEventListener("click", function(){
   clearTimeout(LS.timer);
   if(LS.ws) try{ LS.ws.close(); }catch(e){}
   LS.ws = null; LS.code = null; LS.role = null;
+  try{ if(LS.wakeLock){ LS.wakeLock.release(); LS.wakeLock=null; } }catch(e){}
   try{ localStorage.removeItem("bldLastSession"); }catch(e){}
   document.getElementById("liveBar").hidden = true;
   var lb = document.getElementById("liveBtn"); if(lb) lb.style.display = "";
