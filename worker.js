@@ -98,6 +98,42 @@ export default {
       });
     }
 
+    // Door B: inspiration photo → proposed finish picks. A vision model
+    // reads the photo against the catalog's own choice lists; the client
+    // shows each proposal for confirmation — nothing enters scope unconfirmed.
+    if (url.pathname === "/api/inspire" && request.method === "POST") {
+      if (!env.FAL_KEY) return Response.json({ error: "render not configured" }, { status: 503 });
+      let body;
+      try { body = await request.json(); } catch { return new Response("bad json", { status: 400 }); }
+      if (!body || !body.image) return new Response("missing image", { status: 400 });
+      const items = Array.isArray(body.items) ? body.items.slice(0, 20) : [];
+      const catalog = items.map((it) =>
+        "- id " + it.id + " | " + it.label + " | choices: " + (it.opts || []).join(" ; ")
+      ).join("\n");
+      const prompt =
+        "You are reading the finishes off an inspiration interior photo for a renovation quote. " +
+        "For EACH catalog line below, choose the ONE option that best matches what the photo shows. " +
+        "Use the exact choice text given — never invent a choice. If the photo does not clearly show " +
+        "an item, omit that line entirely. Respond with ONLY a JSON object of the form " +
+        '{"picks":[{"item":"<id>","choice":"<exact choice>"}]} — no prose, no markdown.\n\n' + catalog;
+      const r = await fetch("https://fal.run/fal-ai/any-llm/vision", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Key " + env.FAL_KEY },
+        body: JSON.stringify({
+          image_urls: [body.image],
+          prompt,
+          model: "google/gemini-2.5-flash",
+          temperature: 0.2,
+          max_tokens: 900,
+        }),
+      });
+      const t = await r.text();
+      return new Response(t, {
+        status: r.status,
+        headers: { "content-type": r.headers.get("content-type") || "application/json" },
+      });
+    }
+
     // Either side joins the room's WebSocket.
     if (url.pathname === "/api/ws") {
       const code = (url.searchParams.get("code") || "").toUpperCase();

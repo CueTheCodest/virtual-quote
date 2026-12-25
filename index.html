@@ -1148,24 +1148,38 @@ function tradeName(t){ for(var i=0;i<TRADES.length;i++) if(TRADES[i].id===t) ret
 function isCatalog(){ return trade!=="generator"; }
 /* scope pick-lists, fixed order. sub:true marks plumbing rough-in scope —
    the beneath-the-surface layer that gets its own spec per option. */
+/* when(sc) gates finish-level picks: they only enter the walk when the
+   parent scope line actually changes something — a kept surface asks
+   nothing about its finish */
+function catChanged(sc, id){ var v = sc && sc[id]; return !!v && !/^keep existing/i.test(v); }
 var CAT_SCOPE = {
   kitchen:[
     {id:"cabinets",   label:"Cabinets",          opts:["Stock cabinets","Semi-custom cabinets","Custom cabinets","Reface only","Keep existing"]},
+    {id:"cabinetFinish", label:"Cabinet finish & color", opts:["Painted white","Painted navy","Painted sage","Warm wood stain","Dark wood stain","Two-tone","Keep existing finish"], when:function(sc){ return catChanged(sc,"cabinets"); }},
     {id:"counters",   label:"Counters",          opts:["Laminate","Butcher block","Quartz","Granite","Keep existing"]},
+    {id:"counterColor", label:"Counter color",   opts:["White","Light grey veined","Black","Warm butcher-block tone","Keep existing"], when:function(sc){ return catChanged(sc,"counters"); }},
     {id:"backsplash", label:"Backsplash",        opts:["Tile backsplash","Stone backsplash","Peel-and-stick","Paint only","Keep existing"]},
+    {id:"backsplashStyle", label:"Backsplash style", opts:["Subway tile","Herringbone","Stacked stone","Slab / continuous","Keep existing"], when:function(sc){ return catChanged(sc,"backsplash"); }},
     {id:"appliances", label:"Appliances",        opts:["Keep existing","New appliance package","Select pieces"]},
+    {id:"faucetFinish", label:"Faucet & fixture finish", opts:["Matte black","Brushed nickel","Chrome","Brushed gold","Keep existing"]},
     {id:"plumbing",   label:"Plumbing rough-in (sink, dishwasher)", opts:["New supply & drain lines","Relocate rough-in","Repair existing","Keep existing"], sub:true},
     {id:"flooring",   label:"Flooring",          opts:["LVP","Porcelain tile","Hardwood","Sheet vinyl","Keep existing"]},
     {id:"lighting",   label:"Lighting",          opts:["Recessed LEDs","Pendants","Under-cabinet","Combination","Keep existing"]},
+    {id:"hardware",   label:"Knobs & hardware",  opts:["Matte black pulls","Brushed nickel knobs","Brushed gold pulls","Keep existing hardware"], when:function(sc){ return catChanged(sc,"cabinets"); }},
     {id:"electrical", label:"Electrical (appliance circuits, under-cabinet)", opts:["New dedicated circuits","Add under-cabinet circuits","Panel capacity check","Keep existing"], sub:true}
   ],
   bathroom:[
     {id:"tub",        label:"Tub / shower",      opts:["Keep tub","Tub-to-shower conversion","New shower pan","Keep existing"], sub:true},
     {id:"tile",       label:"Tile",              opts:["Subway tile","Large-format tile","Natural stone","Keep existing"]},
+    {id:"tileColor",  label:"Tile color & finish", opts:["Crisp white","Soft grey","Charcoal","Marble-look","Keep existing"], when:function(sc){ return catChanged(sc,"tile"); }},
     {id:"vanity",     label:"Vanity",            opts:["Stock vanity","Semi-custom vanity","Custom vanity","Keep existing"]},
+    {id:"vanityFinish", label:"Vanity finish",   opts:["Paint-grade white","Paint-grade colored","Wood-tone","Keep existing finish"], when:function(sc){ return catChanged(sc,"vanity"); }},
     {id:"fixtures",   label:"Fixtures",          opts:["Chrome","Brushed nickel","Matte black","Oil-rubbed bronze","Keep existing"], sub:true},
+    {id:"fixtureFinish", label:"Fixture finish (faucet, shower trim, towel bars)", opts:["Chrome","Brushed nickel","Matte black","Brushed gold","Keep existing"]},
     {id:"flooring",   label:"Flooring",          opts:["LVP","Porcelain tile","Sheet vinyl","Heated tile","Keep existing"]},
-    {id:"lighting",   label:"Lighting",          opts:["Recessed LEDs","Vanity bar","Combination","Keep existing"]}
+    {id:"lighting",   label:"Lighting",          opts:["Recessed LEDs","Vanity bar","Combination","Keep existing"]},
+    {id:"hardware",   label:"Hardware & pulls",  opts:["Matte black","Brushed nickel","Brushed gold","Keep existing hardware"], when:function(sc){ return catChanged(sc,"vanity"); }},
+    {id:"countertop", label:"Vanity top",        opts:["Cultured marble","Quartz","Solid surface","Keep existing"], when:function(sc){ return catChanged(sc,"vanity"); }}
   ]
 };
 /* the guided photo prompts — wide first, then the walls/fixtures scope touches */
@@ -1176,7 +1190,7 @@ var CAT_SHOTS = {
 var CAT_TIER_NAMES = ["Option 1","Option 2","Option 3"];
 /* the three options are levels of the same scope — the render prompt carries
    the level so the finishes actually differ on the shell */
-var CAT_TIER_HINT = ["budget-conscious materials and fixtures","mid-range materials and fixtures","premium materials and fixtures"];
+var CAT_TIER_HINT = ["budget-conscious workmanship","mid-range workmanship","premium workmanship"];
 
 var STEPS = [
  /* ---- FIRST : SERVICE AREA ---- */
@@ -2694,10 +2708,24 @@ function ensureCat(){
   }
   return cat;
 }
+/* the scope items visible in THIS walk — finish picks appear only when
+   their parent line changes something. Prune stale picks so a hidden
+   line can never leak into estimate, render, or spec. */
+function catScopeVisible(){
+  var sc = (cat&&cat.scope)||{};
+  return (CAT_SCOPE[trade]||[]).filter(function(it){ return !it.when || it.when(sc); });
+}
+function catPruneScope(){
+  var c = cat; if(!c || !c.scope) return;
+  var vis = {}; catScopeVisible().forEach(function(it){ vis[it.id]=1; });
+  Object.keys(c.scope).forEach(function(id){ if(!vis[id]) delete c.scope[id]; });
+  if(c.skipped) Object.keys(c.skipped).forEach(function(id){ if(!vis[id]) delete c.skipped[id]; });
+}
 function catSteps(){
   var l = [{id:"zip", kind:"zip", q:"What ZIP code is the home in?"},
            {id:"photos", kind:"photos", q:"Let's see the space"}];
-  (CAT_SCOPE[trade]||[]).forEach(function(it){ l.push({id:"scope:"+it.id, kind:"scope", item:it, q:"The "+it.label.toLowerCase()+" — what are we doing?"}); });
+  catPruneScope();
+  catScopeVisible().forEach(function(it){ l.push({id:"scope:"+it.id, kind:"scope", item:it, q:"The "+it.label.toLowerCase()+" — what are we doing?"}); });
   l.push({id:"items", kind:"items", q:"Anything you're bringing?"});
   l.push({id:"options", kind:"options", q:"Three ways to do it"});
   return l;
@@ -2712,12 +2740,12 @@ function catInvalidateOptions(){
     if(r && r.state!=="queued"){ r.state="idle"; r.url=null; r.req=null; r.polls=0; }
   });
 }
-function catScopeItem(id){ for(var i=0;i<(CAT_SCOPE[trade]||[]).length;i++) if(CAT_SCOPE[trade][i].id===id) return CAT_SCOPE[trade][i]; return null; }
+function catScopeItem(id){ var v=catScopeVisible(); for(var i=0;i<v.length;i++) if(v[i].id===id) return v[i]; return null; }
 function catScopeAnswered(id){ return !!(ensureCat().scope[id]); }
 function catItemById(id){ var c=ensureCat(); for(var i=0;i<c.custItems.length;i++) if(c.custItems[i].id===id) return c.custItems[i]; return null; }
 function catGaps(){
   var c = cat||{}; var out = [];
-  (CAT_SCOPE[trade]||[]).forEach(function(it){
+  catScopeVisible().forEach(function(it){
     if(c.skipped && c.skipped[it.id] && !c.scope[it.id]) out.push(it);
   });
   return out;
@@ -2739,7 +2767,7 @@ function pbPrice(itemId, tier){
 function estFor(opt){
   var c = ensureCat(); var lines = []; var pending = false;
   var scopeForOpt = catScopeForOption(opt.tier);
-  (CAT_SCOPE[trade]||[]).forEach(function(it){
+  catScopeVisible().forEach(function(it){
     var ch = scopeForOpt[it.id]; if(!ch) return;
     if(/^keep existing/i.test(ch)) return;   /* keeping what they have isn't priced scope */
     var p = pbPrice(it.id, opt.tier);
@@ -2747,7 +2775,7 @@ function estFor(opt){
     else lines.push({label:it.label+" — "+ch, amt:p, src:"book"});
   });
   (c.custItems||[]).forEach(function(ci){
-    lines.push({label:"Customer-supplied: "+ci.name+(ci.price?" (listing price)":""), amt:ci.price||null, src:"customer"});
+    lines.push({label:"Customer-supplied: "+ci.name+(ci.price?" (listing price)":"")+(ci.photo?"":" — not rendered"), amt:ci.price||null, src:"customer"});
   });
   var total = 0, allPriced = true;
   lines.forEach(function(L){ if(L.amt===null||L.amt===undefined){ if(L.src==="book") allPriced=false; } else total += L.amt; });
@@ -2758,7 +2786,7 @@ function estFor(opt){
    tiers; "keep existing" items stay out of priced scope */
 function catScopeForOption(tier){
   var c = ensureCat(); var out = {};
-  (CAT_SCOPE[trade]||[]).forEach(function(it){
+  catScopeVisible().forEach(function(it){
     var ch = c.scope[it.id]; if(!ch) return;
     out[it.id] = ch;   // v1: same scope, tier differentiates via price book
   });
@@ -2779,22 +2807,43 @@ function cashBackFor(total){
 }
 /* ---- fal.ai renders: async, phone resolution, never blocking ---- */
 var catRenderBusy = {};
-/* visual phrase per scope item — what the camera actually sees. Subsurface
-   picks (rough-in) never enter the render prompt: they aren't visible. */
-var CAT_VIZ = {counters:"countertops", tub:"tub and shower", backsplash:"backsplash wall", fixtures:"fixtures and hardware"};
+/* visual phrase per scope item — what the camera actually sees. Every
+   surface item gets one; subsurface picks (rough-in) never enter the
+   render prompt: they aren't visible. */
+var CAT_VIZ = {
+  cabinets:"the cabinets", cabinetFinish:"the cabinet finish and color",
+  counters:"the countertops", counterColor:"the countertop color",
+  backsplash:"the backsplash wall", backsplashStyle:"the backsplash style",
+  appliances:"the appliances", faucetFinish:"the faucet and fixture finish",
+  flooring:"the flooring throughout", lighting:"the lighting",
+  hardware:"the cabinet knobs and hardware",
+  tile:"the wall tile", tileColor:"the tile color and finish",
+  vanity:"the vanity", vanityFinish:"the vanity finish", fixtureFinish:"the fixture finish",
+  countertop:"the vanity top"
+};
 function renderPromptFor(opt){
   var c = ensureCat(); var changes = [];
-  (CAT_SCOPE[trade]||[]).forEach(function(it){
+  catScopeVisible().forEach(function(it){
     if(it.sub) return;
     var ch = c.scope[it.id];
     if(!ch || /^keep existing/i.test(ch)) return;
-    changes.push("the "+(CAT_VIZ[it.id]||it.label.toLowerCase())+" → "+ch);
+    /* every surface pick must reach the prompt — a pick that cannot be
+       phrased is a defect, never silently dropped */
+    var viz = CAT_VIZ[it.id];
+    if(!viz){ console.warn("[vq render] no viz phrase for scope item "+it.id); viz = "the "+it.label.toLowerCase(); }
+    changes.push(viz+" → "+ch);
   });
-  (c.custItems||[]).forEach(function(ci){ changes.push('the customer-chosen item "'+ci.name+'"'); });
-  return "Interior renovation photo edit. In this photograph, change ONLY these elements: "+
+  /* Door A: only customer items with a source photo on the record are
+     render-attempted — the model never invents a product's look. Items
+     without one stay in the quote marked not rendered. */
+  (c.custItems||[]).forEach(function(ci){ if(ci.photo) changes.push('the customer-chosen item "'+ci.name+'"'); });
+  var hint = CAT_TIER_HINT[opt.tier-1];
+  return "Interior renovation photo edit. In this photograph, apply ONLY these listed changes, each fully and completely: "+
     (changes.length ? changes.join("; ") : "refresh the finishes to a professional standard")+
-    ". Keep the room, camera viewpoint, geometry, layout, proportions, lighting, shadows, and every object not named exactly as they appear in the photo. "+
-    "Photorealistic magazine-quality interior photograph, same viewpoint. Overall finish level: "+CAT_TIER_HINT[opt.tier-1]+".";
+    ". Remove all loose countertop clutter, dishes, and personal items on every surface, including the island — show the finished room clean and staged. "+
+    "Keep the room, camera viewpoint, geometry, layout, proportions, lighting, and shadows exactly as in the photo; every appliance and fixture stays exactly where it is — none is added, removed, relocated, or restyled beyond the listed changes. "+
+    "Introduce nothing that is not listed: no new objects, appliances, fixtures, furniture, or finishes. "+
+    "Photorealistic magazine-quality interior photograph, same viewpoint. Apply every listed change fully — the finish level sets workmanship quality only and never limits, softens, or skips a listed change ("+hint+").";
 }
 function maybeRenderOption(i){
   if(isCustomerView()) return;              /* rep drives the walk — renders fire there */
@@ -3024,7 +3073,10 @@ function renderCatItems(card, s){
     '<div class="opt-label" style="margin-top:12px">Add a customer-supplied item</div>'+
     '<div class="ziprow"><input id="ciName" type="text" placeholder="Product name" style="text-align:left"></div>'+
     '<div class="ziprow"><input id="ciLink" type="url" placeholder="Source link (optional)" style="text-align:left;font-size:14px;font-weight:600"></div>'+
-    '<div class="ziprow"><input id="ciPrice" type="text" inputmode="decimal" placeholder="Listing price $ (optional)" style="text-align:left;font-size:14px;font-weight:600"><button class="btn" id="ciPhoto">Photo</button><button class="btn" id="ciAdd">Add</button></div>';
+    '<div class="ziprow"><input id="ciPrice" type="text" inputmode="decimal" placeholder="Listing price $ (optional)" style="text-align:left;font-size:14px;font-weight:600"><button class="btn" id="ciPhoto">Photo</button><button class="btn" id="ciAdd">Add</button></div>'+
+    '<div class="opt-label" style="margin-top:14px">Start from a room you love</div>'+
+    '<p class="qhelp" style="margin:4px 0 8px">Drop in a photo of a kitchen or bath you like — we\'ll read the finishes off it and propose each line for you to confirm. The photo proposes; the scope disposes — nothing enters the quote until it\'s confirmed.</p>'+
+    '<div id="inspBody"></div>';
   var ciPhotoBtn = box.querySelector("#ciPhoto");
   ciPhotoBtn.addEventListener("click", function(){ catPickItemPhoto(); });
   box.querySelector("#ciAdd").addEventListener("click", function(){
@@ -3037,8 +3089,107 @@ function renderCatItems(card, s){
     catInvalidateOptions();
     queueState(); renderCatFlow(card); renderSummary();
   });
+  renderInspireBox(box.querySelector("#inspBody"), card);
   card.querySelector("#qBack").addEventListener("click", function(){ catBack(card); });
   card.querySelector("#qNext").addEventListener("click", catNext);
+}
+/* ---- Door B: inspiration photo → proposed finish picks → confirm ----
+   The photo proposes; the scope disposes. Picks live on cat.inspire until
+   confirmed — only confirmed lines enter scope, render, and quote. */
+function catInspirePhoto(){
+  var inp = document.createElement("input"); inp.type="file"; inp.accept="image/*";
+  inp.addEventListener("change", function(){
+    var f = inp.files && inp.files[0]; if(!f) return;
+    var rd = new FileReader();
+    rd.onload = function(){
+      var img = new Image();
+      img.onload = function(){
+        var sc = Math.min(1, 900/img.width);
+        var cv = document.createElement("canvas");
+        cv.width = Math.round(img.width*sc); cv.height = Math.round(img.height*sc);
+        cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);
+        var data = cv.toDataURL("image/jpeg",.72);
+        var c = ensureCat();
+        c.inspire = {photo:data, status:"reading", picks:[]};
+        queueState(); renderCatFlow(document.getElementById("flowCard"));
+        catInspireAnalyze(data);
+      };
+      img.src = rd.result;
+    };
+    rd.readAsDataURL(f);
+  });
+  inp.click();
+}
+function catInspireAnalyze(data){
+  var items = catScopeVisible().filter(function(it){return !it.sub;})
+    .map(function(it){ return {id:it.id, label:it.label, opts:it.opts}; });
+  if(typeof fetch!=="function"){ ensureCat().inspire.status="failed"; queueState(); renderCatFlow(document.getElementById("flowCard")); return; }
+  fetch("/api/inspire", {method:"POST", headers:{"content-type":"application/json"},
+    body: JSON.stringify({image:data, items:items})})
+  .then(function(r){ return r.json(); })
+  .then(function(j){
+    var c = ensureCat(); if(!c.inspire) return;
+    var text = j && (j.output || j.text || (typeof j==="string"?j:""));
+    var picks = catInspireParse(text, items);
+    c.inspire.status = picks.length ? "ready" : "failed";
+    c.inspire.picks = picks;
+    queueState(); renderCatFlow(document.getElementById("flowCard")); renderSummary();
+  }).catch(function(){
+    var c = ensureCat(); if(c.inspire){ c.inspire.status="failed"; queueState(); renderCatFlow(document.getElementById("flowCard")); }
+  });
+}
+function catInspireParse(text, items){
+  if(!text) return [];
+  var m = String(text).match(/\{[\s\S]*\}/); if(!m) return [];
+  var j; try{ j = JSON.parse(m[0]); }catch(e){ return []; }
+  var arr = j && (j.picks || j); if(!Array.isArray(arr)) return [];
+  var byId = {}; items.forEach(function(it){ byId[it.id]=it; });
+  var out = [], seen = {};
+  arr.forEach(function(p){
+    if(!p || !p.item || seen[p.item]) return;
+    var it = byId[p.item]; if(!it) return;
+    var ch = it.opts.filter(function(o){ return o===p.choice || o.toLowerCase()===String(p.choice||"").toLowerCase(); })[0];
+    if(!ch || /^keep existing/i.test(ch)) return;
+    seen[p.item]=1;
+    out.push({item:it.id, choice:ch});
+  });
+  return out;
+}
+function catInspireConfirm(itemId, choice){
+  var c = ensureCat();
+  c.scope[itemId] = choice;
+  catInvalidateOptions();
+  queueState(); renderCatFlow(document.getElementById("flowCard")); renderSummary(); buzz(8);
+}
+function renderInspireBox(box, card){
+  var c = ensureCat(); var insp = c.inspire;
+  if(!insp){
+    box.innerHTML = '<button class="btn" id="inspGo">Choose an inspiration photo</button>';
+    box.querySelector("#inspGo").addEventListener("click", catInspirePhoto);
+    return;
+  }
+  var h = '<div class="cat-shot" style="margin-top:0"><img src="'+insp.photo+'" style="width:56px;height:56px;object-fit:cover;border-radius:8px"><div style="flex:1;min-width:0">'+
+    (insp.status==="reading" ? '<b>Reading the finishes off your photo…</b>'
+     : insp.status==="failed" ? '<b>Couldn\'t read that photo</b> — the finishes can still be picked on the scope questions.'
+     : '<b>Proposed finishes — confirm each line, or leave it out.</b>')+'</div>'+
+    (insp.status!=="reading" ? '<button class="btn" id="inspAgain">Try another</button>' : "")+'</div>';
+  if(insp.status==="ready" && insp.picks && insp.picks.length){
+    h += '<div class="cat-items">'+insp.picks.map(function(p, pi){
+      var it = catScopeItem(p.item); if(!it) return "";
+      var inScope = c.scope[p.item]===p.choice;
+      return '<div class="cat-item"><div style="flex:1;min-width:0"><b>'+escH(it.label)+'</b> → '+escH(p.choice)+'</div>'+
+        (inScope ? '<span class="price">✓ in scope</span>'
+          : '<button class="btn" data-insp="'+pi+'" style="padding:4px 10px;font-size:12px">Use this finish</button>')+'</div>';
+    }).join("")+'</div>';
+  }
+  box.innerHTML = h;
+  var ag = box.querySelector("#inspAgain"); if(ag) ag.addEventListener("click", catInspirePhoto);
+  box.querySelectorAll("[data-insp]").forEach(function(b){
+    b.addEventListener("click", function(){
+      var p = insp.picks[+b.dataset.insp]; if(!p) return;
+      catInspireConfirm(p.item, p.choice);
+    });
+  });
 }
 var catPendingItemPhoto = null;
 function catPickItemPhoto(){
@@ -3083,7 +3234,7 @@ function renderCatOptions(card, s){
       }).join("")+
       (est.pending ? "" : '<div class="est-total"><span>Total</span><span class="amt">$'+est.total+'</span></div>');
     var cb = cashBackFor(est.pending?null:est.total);
-    var subLines = (CAT_SCOPE[trade]||[]).filter(function(it){return it.sub && c.scope[it.id];})
+    var subLines = catScopeVisible().filter(function(it){return it.sub && c.scope[it.id];})
       .map(function(it){return "Plumbing rough-in — "+it.label+": "+c.scope[it.id];});
     box += '<div class="cat-opt'+(opt.finalist?" finalist":"")+'" data-opt="'+i+'">'+
       '<h3>'+opt.name+(opt.finalist?' ✓ finalist':'')+'</h3>'+
@@ -3131,7 +3282,7 @@ function renderCatOptions(card, s){
 }
 function buildSubSpec(opt){
   var c = ensureCat(); var lines = [];
-  (CAT_SCOPE[trade]||[]).forEach(function(it){
+  catScopeVisible().forEach(function(it){
     if(it.sub && c.scope[it.id]) lines.push("• "+it.label+": "+c.scope[it.id]+" — rough-in, supply and finish");
   });
   if(!lines.length) lines.push("• No plumbing rough-in in this scope");
@@ -3175,7 +3326,7 @@ function renderCatSummaryPanel(){
   var inc = document.getElementById("incList");
   if(inc){
     var rows = "";
-    (CAT_SCOPE[trade]||[]).forEach(function(it){
+    catScopeVisible().forEach(function(it){
       var done = !!c.scope[it.id], sk = !!(c.skipped&&c.skipped[it.id]);
       rows += '<li class="'+(done?"tappable":"missing")+'"><span class="ck">'+(done?"✓":"—")+'</span><span>'+it.label+'</span><span class="spec">'+(done?escH(c.scope[it.id]):(sk?"Skipped":"Not asked yet"))+'</span></li>';
     });
@@ -3215,12 +3366,12 @@ function catSpecText(){
   if(answered("zip")) L.push("• Service branch: "+specFor("zip"));
   L.push("");
   L.push("SCOPE");
-  (CAT_SCOPE[trade]||[]).forEach(function(it){
+  catScopeVisible().forEach(function(it){
     if(c.scope&&c.scope[it.id]) L.push("• "+it.label+": "+c.scope[it.id]);
     else if(c.skipped&&c.skipped[it.id]) L.push("• "+it.label+": SKIPPED — still needed");
   });
   (c.custItems||[]).forEach(function(ci){
-    L.push("• Customer-supplied: "+ci.name+(ci.link?" ("+ci.link+")":"")+(ci.price?" — listing price $"+ci.price:" — no listing price"));
+    L.push("• Customer-supplied: "+ci.name+(ci.link?" ("+ci.link+")":"")+(ci.price?" — listing price $"+ci.price:" — no listing price")+(ci.photo?"":" — not rendered"));
   });
   L.push("");
   L.push("OPTIONS — renders on the customer's shell photo");
@@ -3235,7 +3386,7 @@ function catSpecText(){
       L.push("  total: $"+est.total);
       L.push("  "+cashBackFor(est.total).text);
     }
-    var subs = (CAT_SCOPE[trade]||[]).filter(function(it){return it.sub&&c.scope&&c.scope[it.id];});
+    var subs = catScopeVisible().filter(function(it){return it.sub&&c.scope&&c.scope[it.id];});
     if(subs.length) L.push("  under the surface: "+subs.map(function(it){return it.label+" — "+c.scope[it.id];}).join(" · "));
   });
   if((c.sends||[]).length){
@@ -3254,12 +3405,12 @@ function catSheetHTML(){
   var cnl = customerNameLine(); if(cnl) h += '<p class="sh-p"><b>Customer:</b> '+cnl.slice(10).replace(/&/g,"&amp;").replace(/</g,"&lt;")+'</p>';
   var shell = catShellPhoto();
   if(shell) h += '<h2>The shell — your room, locked</h2><p class="sh-p"><img src="'+shell+'" style="max-width:340px;border-radius:10px"></p>';
-  h += '<h2>Scope</h2><ul class="sh-list">'+(CAT_SCOPE[trade]||[]).map(function(it){
+  h += '<h2>Scope</h2><ul class="sh-list">'+catScopeVisible().map(function(it){
     if(c.scope&&c.scope[it.id]) return '<li><span>'+it.label+'</span><span>'+escH(c.scope[it.id])+'</span></li>';
     if(c.skipped&&c.skipped[it.id]) return '<li><span>'+it.label+'</span><span>Still needed</span></li>';
     return "";
   }).join("")+(c.custItems||[]).map(function(ci){
-    return '<li><span>Customer item — '+escH(ci.name)+'</span><span>'+(ci.price?"$"+ci.price+" listing":"no price listed")+'</span></li>';
+    return '<li><span>Customer item — '+escH(ci.name)+'</span><span>'+(ci.price?"$"+ci.price+" listing":"no price listed")+(ci.photo?"":" · not rendered")+'</span></li>';
   }).join("")+'</ul>';
   h += '<h2>Options</h2>';
   (c.options||[]).forEach(function(o){
@@ -3274,7 +3425,7 @@ function catSheetHTML(){
         '<li><span><b>Total</b></span><span><b>$'+est.total+'</b></span></li></ul>'+
         '<p class="sh-p">'+escH(cashBackFor(est.total).text)+'</p>';
     }
-    var subs = (CAT_SCOPE[trade]||[]).filter(function(it){return it.sub&&c.scope&&c.scope[it.id];});
+    var subs = catScopeVisible().filter(function(it){return it.sub&&c.scope&&c.scope[it.id];});
     if(subs.length) h += '<p class="sh-p"><b>Under the surface:</b> '+subs.map(function(it){return escH(it.label+" — "+c.scope[it.id]);}).join(" · ")+'</p>';
   });
   var gaps = catGaps();
@@ -3289,8 +3440,8 @@ function catEmailText(){
   L.push(new Date().toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"}));
   var cnl = customerNameLine(); if(cnl) L.push(cnl);
   L.push(""); L.push("SCOPE");
-  (CAT_SCOPE[trade]||[]).forEach(function(it){ if(c.scope&&c.scope[it.id]) L.push("- "+it.label+": "+c.scope[it.id]); });
-  (c.custItems||[]).forEach(function(ci){ L.push("- Customer-supplied: "+ci.name+(ci.price?" — listing price $"+ci.price:"")); });
+  catScopeVisible().forEach(function(it){ if(c.scope&&c.scope[it.id]) L.push("- "+it.label+": "+c.scope[it.id]); });
+  (c.custItems||[]).forEach(function(ci){ L.push("- Customer-supplied: "+ci.name+(ci.price?" — listing price $"+ci.price:"")+(ci.photo?"":" — not rendered")); });
   L.push(""); L.push("OPTIONS");
   (c.options||[]).forEach(function(o){
     L.push(o.name+(o.finalist?" (finalist)":""));
@@ -3663,7 +3814,7 @@ function applyRemote(msg){
     trade = s.trade==="kitchen"||s.trade==="bathroom" ? s.trade : "generator";
     cat = s.cat || null;
     paintMode();
-    var list = steps();
+    var list = isCatalog()?catSteps():steps();
     if(cur<0) cur = 0; if(cur>=list.length) cur = Math.max(0, list.length-1);
     document.getElementById("stage").classList.toggle("outage", outage);
     document.getElementById("utilX").style.display = outage ? "" : "none";
@@ -3793,6 +3944,19 @@ refreshSessionList();
 setInterval(function(){ if(!isCustomerView()) refreshSessionList(); }, 30000);
 if(LS.pendingCode){
   document.getElementById("jcCode").textContent = LS.pendingCode;
+  /* the link reloads the record: pull the stored state over plain HTTP
+     first — the full build renders even before (or without) the socket */
+  if(typeof fetch==="function"){
+    fetch("/api/state?code="+encodeURIComponent(LS.pendingCode)).then(function(r){
+      return r.ok ? r.json() : null;
+    }).then(function(j){
+      if(j && j.state){
+        LS.gotSnapshot = true;
+        applyRemote({state:j.state});
+        var jc = document.getElementById("joinCover"); if(jc) jc.hidden = true;
+      }
+    }).catch(function(){});
+  }
   connectLive(LS.pendingCode, "customer");
   /* if no snapshot or hello arrives at all, the cover becomes the error state */
   setTimeout(function(){ if(!LS.gotSnapshot) joinCoverError(); }, 10000);
