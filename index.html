@@ -879,6 +879,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
     <div class="qnav" style="margin-top:14px">
       <button class="btn" id="camCancel">Cancel</button>
       <span class="spacer"></span>
+      <button class="btn" id="camLib" hidden>Attach a photo</button>
       <button class="btn primary" id="camShot">Capture photo</button>
     </div>
   </div>
@@ -2062,31 +2063,85 @@ function wireAssist(card, s){
   }
 }
 
-/* ---- camera: photo-first capture, lands on the rep's screen via state sync ---- */
-var camStream = null, camStep = null;
+/* ---- camera: photo-first capture, lands on the rep's screen via state sync ----
+   The sheet never shows a silent black box: the stream gets an explicit
+   play() (autoplay doesn't reliably fire for srcObject on Android Chrome),
+   a watchdog catches a stream that never paints, and every failure path
+   says so in words and offers the attach-photo button in the same sheet. */
+var camStream = null, camStep = null, camWatchdog = null;
+function camNote(msg){ document.getElementById("camNote").textContent = msg; }
+function camFail(msg){
+  camNote(msg);
+  document.getElementById("camShot").disabled = true;
+  document.getElementById("camLib").hidden = false;
+  if(camStream){ try{ camStream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){} camStream = null; }
+  try{ document.getElementById("camVideo").srcObject = null; }catch(e){}
+}
+function camStart(st){
+  camStream = st;
+  var v = document.getElementById("camVideo");
+  v.srcObject = st;
+  var pr = v.play(); if(pr && pr.catch) pr.catch(function(){});
+  clearTimeout(camWatchdog);
+  camWatchdog = setTimeout(function(){
+    if(!v.videoWidth) camFail("The camera opened but no picture is coming through — attach a photo instead, or try again.");
+  }, 4500);
+  v.addEventListener("loadeddata", function(){ if(v.videoWidth) clearTimeout(camWatchdog); }, {once:true});
+  try{
+    st.getVideoTracks().forEach(function(t){
+      t.addEventListener("ended", function(){ camFail("The camera stopped — attach a photo instead, or try again."); });
+    });
+  }catch(e){}
+}
+function openCamSheet(note){
+  camNote(note);
+  document.getElementById("camShot").disabled = false;
+  document.getElementById("camLib").hidden = true;
+  document.getElementById("camCover").hidden = false;
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    camFail("This browser can't open a camera here — attach a photo instead.");
+    return;
+  }
+  navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false}).then(camStart).catch(function(e){
+    var n = e && e.name;
+    if(n==="NotAllowedError") camFail("Camera permission was denied — allow it for this site in the browser's settings, or attach a photo instead.");
+    else if(n==="NotFoundError"||n==="OverconstrainedError") camFail("No camera was found on this device — attach a photo instead.");
+    else camFail("The camera couldn't start — attach a photo instead.");
+  });
+}
 function openCamera(sid){
   camStep = sid;
   catPendingShot = null;   /* question photos and catalog shots never mix */
-  document.getElementById("camNote").textContent = "Line it up and tap capture — the photo goes straight to the rep's screen, attached to this question.";
-  document.getElementById("camShot").disabled = false;
-  document.getElementById("camCover").hidden = false;
-  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-    document.getElementById("camNote").textContent = "This browser can't open a camera here — describe it to the rep instead.";
-    document.getElementById("camShot").disabled = true;
-    return;
-  }
-  navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false}).then(function(st){
-    camStream = st;
-    document.getElementById("camVideo").srcObject = st;
-  }).catch(function(){
-    document.getElementById("camNote").textContent = "Camera isn't available — check the permission prompt, or describe it to the rep instead.";
-    document.getElementById("camShot").disabled = true;
-  });
+  openCamSheet("Line it up and tap capture — the photo goes straight to the rep's screen, attached to this question.");
 }
 function closeCamera(){
+  clearTimeout(camWatchdog);
   if(camStream){ try{ camStream.getTracks().forEach(function(t){ t.stop(); }); }catch(e){} camStream = null; }
   document.getElementById("camVideo").srcObject = null;
   document.getElementById("camCover").hidden = true;
+}
+/* library attach for the question-camera path — same downscale as capture */
+function pickQuestionPhoto(){
+  var inp = document.createElement("input"); inp.type="file"; inp.accept="image/*";
+  inp.addEventListener("change", function(){
+    var f = inp.files && inp.files[0]; if(!f) return;
+    var rd = new FileReader();
+    rd.onload = function(){
+      var img = new Image();
+      img.onload = function(){
+        var sc = Math.min(1, 900/img.width);
+        var c = document.createElement("canvas");
+        c.width = Math.round(img.width*sc); c.height = Math.round(img.height*sc);
+        c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+        if(!photos[camStep]) photos[camStep] = [];
+        photos[camStep].push(c.toDataURL("image/jpeg",.72));
+        queueState(); closeCamera(); renderFlow(); renderSummary();
+      };
+      img.src = rd.result;
+    };
+    rd.readAsDataURL(f);
+  });
+  inp.click();
 }
 function capturePhoto(){
   if(catPendingShot){ catCapture(); return; }
@@ -2104,6 +2159,10 @@ function capturePhoto(){
 }
 document.getElementById("camCancel").addEventListener("click", closeCamera);
 document.getElementById("camShot").addEventListener("click", capturePhoto);
+document.getElementById("camLib").addEventListener("click", function(){
+  if(catPendingShot){ catPickLib(catPendingShot); closeCamera(); return; }
+  pickQuestionPhoto();
+});
 
 /* ---- guided measurement: one reading at a time, stamped with how it was
    taken; verdicts render on the rep screen only ---- */
@@ -2741,16 +2800,8 @@ function renderCatPhotos(card, s){
 var catPendingShot = null;
 function catShoot(sh){
   catPendingShot = sh;
-  document.getElementById("camNote").textContent = sh.label+" — line it up and tap capture.";
-  document.getElementById("camShot").disabled = false;
-  document.getElementById("camCover").hidden = false;
-  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-    document.getElementById("camNote").textContent = "This browser can't open a camera — use Choose from library instead.";
-    document.getElementById("camShot").disabled = true; return;
-  }
-  navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false}).then(function(st){
-    camStream = st; document.getElementById("camVideo").srcObject = st;
-  }).catch(function(){ document.getElementById("camNote").textContent = "Camera isn't available — use Choose from library instead."; document.getElementById("camShot").disabled = true; });
+  camStep = null;
+  openCamSheet(sh.label+" — line it up and tap capture.");
 }
 function catPickLib(sh){
   catPendingShot = sh;
@@ -2776,6 +2827,13 @@ function catStorePhoto(sh, dataUrl){
     catInvalidateOptions();
     queueState(); renderCatFlow(document.getElementById("flowCard")); renderDiagram(); renderSummary();
     buzz(8);
+  };
+  img.onerror = function(){
+    /* decode failed — keep the original file bytes rather than lose the photo */
+    ensureCat().photos.push({kind:sh.kind, label:sh.label, data:dataUrl});
+    catPendingShot = null;
+    catInvalidateOptions();
+    queueState(); renderCatFlow(document.getElementById("flowCard")); renderDiagram(); renderSummary();
   };
   img.src = dataUrl;
 }
