@@ -2795,6 +2795,13 @@ function estFor(opt){
   lines.forEach(function(L){ if(L.amt===null||L.amt===undefined){ if(L.src==="book") allPriced=false; } else total += L.amt; });
   return {lines:lines, total:total, pending:pending||!allPriced, priced:allPriced};
 }
+/* what may sync on the record: scope lines + ONE total — per-line amounts
+   never enter the shared payload (rep recomputes estFor fresh anyway) */
+function estForSync(opt){
+  var e = estFor(opt);
+  return {lines:(e.lines||[]).map(function(L){ return {label:L.label}; }),
+          total:e.total, pending:e.pending, priced:e.priced};
+}
 /* each option is a different LEVEL of the same scope — the pick lists are
    tiered: option tier picks the nth material grade where the item offers
    tiers; "keep existing" items stay out of priced scope */
@@ -2805,6 +2812,12 @@ function catScopeForOption(tier){
     out[it.id] = ch;   // v1: same scope, tier differentiates via price book
   });
   return out;
+}
+/* est for whichever side is looking: rep recomputes fresh (per-line prices
+   stay rep-side); customer/solo read the synced record — labels + total,
+   never line prices */
+function estForView(opt){
+  return isCustomerView() ? ((opt&&opt.est)||estFor(opt)) : estFor(opt);
 }
 /* cash-back timeline — plan constant rep-side; pending while rate unset */
 function cashBackFor(total){
@@ -3230,10 +3243,57 @@ function ensureStepMask(step, shell, cb){
   });
 }
 /* the chain: one masked fill per scoped element, in fixed order */
-/* one masked chain per scope version — the record render depicts the
-   picks; the three options are three prices for the same picture */
+/* the transform cache key — element + its exact pick set. One pick change
+   re-runs ONE transform; everything else assembles from cache */
+function recTransformKey(step){
+  var sig = step.picks.map(function(p){ return p.id+":"+p.choice; }).sort().join("|");
+  return step.id+"||"+sig;
+}
+/* one element's kontext transform of the ORIGINAL shell — never of the
+   running record. Cached on cat.xforms so a single-pick change re-fires
+   only that element (~one render, not the chain) */
+function ensureElementTransform(step, shell, cb){
+  var c = ensureCat();
+  c.xforms = c.xforms || {};
+  var key = recTransformKey(step);
+  if(c.xforms[key]){ cb(c.xforms[key].url, null); return; }
+  if(c.xformPending && c.xformPending[key]){ c.xformPending[key].push(cb); return; }
+  (c.xformPending = c.xformPending || {})[key] = [cb];
+  function done(url, why){
+    var cbs = c.xformPending[key]||[]; c.xformPending[key]=null;
+    cbs.forEach(function(f){ f(url, why); });
+  }
+  recSubmit("/api/render", {image:shell, prompt:recTransformPrompt(step), record:step.id}).then(function(j){
+    if(!j || !j.request_id){ done(null,"transform submit returned no request_id"); return; }
+    queuePoll(j, function(err, res){
+      var url = res && res.images && res.images[0] && res.images[0].url;
+      if(err || !url){ done(null, err||"transform returned no image"); return; }
+      c.xforms[key] = {url:url, ts:Date.now()};
+      queueState(); done(url, null);
+    });
+  }).catch(function(e){ done(null,"transform submit error: "+(e&&e.message||e)); });
+}
+/* assemble the record: composite each element's cached shell-transform
+   onto the running image in chain order — outside every mask the photo
+   by construction */
+function assembleRecord(shell, items, cb){
+  var cur = shell, k = 0;
+  (function next(){
+    if(k>=items.length){ cb(cur, null); return; }
+    var it = items[k++];
+    compositeRecord(cur, it.xurl, it.maskPng, function(out, err){
+      if(!out){ cb(null, it.step.id+": "+(err||"composite failed")); return; }
+      cur = out; next();
+    });
+  })();
+}
+/* one record render per scope version — the record render depicts the
+   picks; the three options are three prices for the same picture.
+   Engine: kontext transforms of the SHELL per element (cached per
+   element+picks), deterministically composited under the masks. A
+   single-pick change re-runs one transform and re-assembles. */
 function runRecordRender(){
-  if(isCustomerView()) return;
+  if(isCustomerView() && !isSoloView()) return;
   if(trade==="generator") return;
   var c = ensureCat();
   var rec = c.record || (c.record = {state:"idle", url:null, notRendered:[], dbg:""});
@@ -3241,57 +3301,65 @@ function runRecordRender(){
   var steps = catRecordSteps();
   if(!steps.length){ rec.state="failed"; rec.dbg="nothing scoped to mask"; queueState(); return; }
   var shell = catShellPhoto(); if(!shell){ rec.state="failed"; rec.dbg="no shell photo"; queueState(); return; }
-  rec.state="queued"; rec.scopeV=c.scopeV||0; rec.notRendered=[]; rec.errors=[]; queueState();
-  function failStep(step, why){
-    rec.notRendered.push(step.id);
-    rec.errors.push(step.id+" — "+(why||"no usable mask"));
-  }
-  var cur = shell, k = 0;
+  rec.state="queued"; rec.scopeV=c.scopeV||0; rec.notRendered=[]; rec.errors=[];
+  rec.__scoped = steps.map(function(s){return s.id;});
+  queueState();
+  var failed = {};   /* step.id → reason */
+  var ready = [];    /* {step, maskPng, xurl} in completion order */
   var MUST_HOLD = {kitchen:["flooring","cabinets","counters","backsplash"], bathroom:["flooring","tile","vanity"]};
+  /* per step: mask then transform (both cached), then assemble everything
+     that made it, in CAT_RECORD order */
+  var queue = steps.slice(), k = 0;
   (function next(){
-    if(k>=steps.length){
-      /* last scope check before declaring an end state — a pick changed
-         while the final fill was in flight must not land as the new
-         scope's render */
-      if((rec.scopeV||0)!==(ensureCat().scopeV||0)){ rec.state="idle"; rec.dbg="stale scope"; queueState(); return; }
-      /* the honest-state law: "done" requires the must-hold surfaces to
-         have actually rendered; every-element failure is FAILED, never
-         a quiet "done" over a stack of not-rendered lines */
-      var must = (MUST_HOLD[trade]||[]).filter(function(id){ return steps.some(function(s){return s.id===id;}); });
-      var failedMust = must.filter(function(id){ return rec.notRendered.indexOf(id)>=0; });
-      if(rec.notRendered.length===steps.length){
-        rec.state="failed"; rec.dbg="no scoped element could be rendered"; rec.url=cur;
-      } else if(failedMust.length){
-        rec.state="failed"; rec.dbg="must-hold elements not rendered: "+failedMust.join(", "); rec.url=cur;
-      } else {
-        rec.state="done"; rec.dbg="chain complete";
-      }
-      rec.url = rec.url || cur;
-      queueState(); renderFlow(); renderDiagram(); return;
-    }
-    var step = steps[k++];
+    if(k>=queue.length){ assemble(); return; }
+    var step = queue[k++];
     /* scope moved mid-chain — stop; the record render for the new scope
        starts fresh on the next options render */
     if((rec.scopeV||0)!==(ensureCat().scopeV||0)){ rec.state="idle"; rec.dbg="stale scope"; queueState(); return; }
     ensureStepMask(step, shell, function(maskPng, why){
-      if(!maskPng){ failStep(step, why); next(); return; }
-      /* kontext makes the element's transformation of the RUNNING record;
-         the compositor pastes only the masked region — outside the mask the
-         record is the photo by construction */
-      recSubmit("/api/render", {image:cur, prompt:recTransformPrompt(step), record:step.id}).then(function(j){
-        if(!j || !j.request_id){ failStep(step,"transform submit returned no request_id"); next(); return; }
-        queuePoll(j, function(err, res){
-          var url = res && res.images && res.images[0] && res.images[0].url;
-          if(err || !url){ failStep(step, err||"transform returned no image"); next(); return; }
-          compositeRecord(cur, url, maskPng, function(outUrl, cerr){
-            if(!outUrl){ failStep(step, cerr||"composite failed"); next(); return; }
-            cur = outUrl; next();
-          });
-        });
-      }).catch(function(e){ failStep(step,"transform submit error: "+(e&&e.message||e)); next(); });
+      if(!maskPng){ failed[step.id]=why||"no usable mask"; next(); return; }
+      ensureElementTransform(step, shell, function(xurl, xerr){
+        if(!xurl){ failed[step.id]=xerr||"transform failed"; next(); return; }
+        ready.push({step:step, maskPng:maskPng, xurl:xurl});
+        next();
+      });
     });
   })();
+  function assemble(){
+    /* last scope check before declaring an end state — a pick changed
+       while the final composite was in flight must not land as the new
+       scope's render */
+    if((rec.scopeV||0)!==(ensureCat().scopeV||0)){ rec.state="idle"; rec.dbg="stale scope"; queueState(); return; }
+    var order = {};
+    (CAT_RECORD[trade]||[]).forEach(function(s,i){ order[s.id]=i; });
+    ready.sort(function(a,b){ return (order[a.step.id]||0)-(order[b.step.id]||0); });
+    var items = ready.map(function(r){ return {step:r.step, maskPng:r.maskPng, xurl:r.xurl}; });
+    assembleRecord(shell, items, function(outUrl, aerr){
+      if((rec.scopeV||0)!==(ensureCat().scopeV||0)){ rec.state="idle"; rec.dbg="stale scope"; queueState(); return; }
+      var scopedIds = {}; (rec.__scoped||[]).forEach(function(id){ scopedIds[id]=1; });
+      var notR = Object.keys(failed);
+      rec.notRendered = notR.slice();
+      rec.errors = notR.map(function(id){ return id+" — "+failed[id]; });
+      /* the honest-state law: "done" requires the must-hold surfaces to
+         have actually rendered; every-element failure is FAILED, never
+         a quiet "done" over a stack of not-rendered lines */
+      var scopedN = Object.keys(scopedIds).length;
+      var must = (MUST_HOLD[trade]||[]).filter(function(id){ return scopedIds[id]; });
+      var failedMust = must.filter(function(id){ return failed[id]; });
+      if(scopedN && notR.length===scopedN){
+        rec.state="failed"; rec.dbg="no scoped element could be rendered"; rec.url=outUrl||shell;
+      } else if(aerr || failedMust.length){
+        rec.state="failed"; rec.dbg=aerr || ("must-hold elements not rendered: "+failedMust.join(", ")); rec.url=outUrl||shell;
+      } else {
+        rec.state="done"; rec.dbg="record assembled — "+items.length+" element"+(items.length===1?"":"s")+" composited"+(notR.length?", "+notR.length+" not rendered":"");
+      }
+      rec.url = outUrl || rec.url || shell;
+      delete rec.__scoped;
+      queueState(); renderFlow(); renderDiagram();
+    });
+  }
 }
+
 /* rep-facing record-render status — machinery words stay rep-side only */
 function recStatusText(rec){
   if(!rec || rec.state==="idle") return "queued";
@@ -3322,6 +3390,8 @@ function catNav(back, next){
 }
 function renderCatFlow(card){
   queueState();
+  if(typeof LS!=="undefined" && LS.solo==="bad"){ renderSoloRevoked(card); return; }
+  if(typeof LS!=="undefined" && LS.solo){ renderSoloView(card); return; }
   var list = catSteps();
   if(finished){ renderCatFinish(card); return; }
   if(cur<0) cur=0; if(cur>=list.length) cur=list.length-1;
@@ -3459,7 +3529,7 @@ function renderCatItems(card, s){
       return '<div class="cat-item"><div style="flex:1;min-width:0"><b>'+escH(ci.name)+'</b>'+
         (ci.link?'<div class="src">'+escH(ci.link)+'</div>':"")+
         (ci.photo?'<img src="'+ci.photo+'" style="width:44px;height:44px;object-fit:cover;border-radius:6px;margin-top:4px">':"")+'</div>'+
-        '<span class="price">'+(ci.price?("$"+ci.price):"no price listed")+'</span></div>';
+        '<span class="price">'+(isCustomerView()?"":(ci.price?("$"+ci.price):"no price listed"))+'</span></div>';
     }).join("") : '<div class="note">Nothing added yet — that\'s fine.</div>')+'</div>';
   }
   box.innerHTML = listHTML() +
@@ -3612,20 +3682,29 @@ function renderCatOptions(card, s){
   var html = catHead(s, '<p class="qhelp">Three levels of the same scope — never three different scopes. The rep walks them one at a time; you watch your own room become each option. The estimate prices from the scope record, not the picture.</p>')+'<div id="qBody"></div>';
   var box = "";
   c.options.forEach(function(opt, i){
-    var est = opt.est || estFor(opt);
-    if(!opt.est) { opt.est = est; }
+    /* rep computes fresh (per-line prices stay rep-side); the synced cache
+       carries labels + total only — the customer payload has no line prices */
+    var est = isCustomerView() ? (opt.est || estFor(opt)) : estFor(opt);
+    if(!isCustomerView()) opt.est = estForSync(opt);
     var r = opt.render || {state:"idle"};
     var shell = catShellPhoto();
-    var renderImg = r.state==="done" && r.url ? '<div class="cat-render"><img src="'+r.url+'" alt="Option '+opt.id+' render"></div>' : "";
+    /* customer surfaces present the RECORD render (the quote of record);
+       the vision render stays the rep-side sell */
+    var picUrl = isCustomerView()
+      ? (optRecordPic(opt) || ((r.state==="done"&&r.url)?r.url:""))
+      : ((r.state==="done"&&r.url)?r.url:"");
+    var renderImg = picUrl ? '<div class="cat-render"><img src="'+picUrl+'" alt="Option '+opt.id+' render"></div>' : "";
     var renderNote = r.state==="queued" ? '<span class="cat-tag">Rendering…</span>'
       : r.state==="failed" ? '<span class="cat-tag">'+(r.submitError?"Render couldn\'t be sent — scope &amp; estimate still stand":"Render didn\'t come through — scope &amp; estimate still stand")+'</span>'
       : r.state==="idle" ? '<span class="cat-tag">Render queued</span>' : "";
     var layoutTag = opt.layoutChange ? '<span class="cat-tag">Layout change — artist\'s view</span>' : "";
-    var estHTML = (est.pending ? '<div class="est-line"><span><b>Estimate pending</b> — price book not fully loaded</span></div>' : "")+
-      est.lines.map(function(L){
-        return '<div class="est-line"><span>'+escH(L.label)+'</span><span class="amt">'+(L.amt===null||L.amt===undefined?"—":"$"+L.amt)+'</span></div>';
-      }).join("")+
-      (est.pending ? "" : '<div class="est-total"><span>Total</span><span class="amt">$'+est.total+'</span></div>');
+    var estHTML = isCustomerView()
+      ? estLinesCustomer(est)
+      : (est.pending ? '<div class="est-line"><span><b>Estimate pending</b> — price book not fully loaded</span></div>' : "")+
+        est.lines.map(function(L){
+          return '<div class="est-line"><span>'+escH(L.label)+'</span><span class="amt">'+(L.amt===null||L.amt===undefined?"—":"$"+L.amt)+'</span></div>';
+        }).join("")+
+        (est.pending ? "" : '<div class="est-total"><span>Total</span><span class="amt">$'+est.total+'</span></div>');
     var cb = cashBackFor(est.pending?null:est.total);
     var subLines = catScopeVisible().filter(function(it){return it.sub && c.scope[it.id];})
       .map(function(it){return "Plumbing rough-in — "+it.label+": "+c.scope[it.id];});
@@ -3672,6 +3751,10 @@ function renderCatOptions(card, s){
     var fins = c.options.filter(function(o){return o.finalist;}).map(function(o){return o.id;});
     if(!fins.length) return;
     c.sends.push({options:fins.slice(), ts:Date.now()});
+    /* the program gate: a quote on file is what "quote issued" means —
+       approval stays disabled until this exists */
+    var pg = c.program || (c.program={state:"none",history:[]});
+    if(pg.state==="none"){ pg.state="quoted"; pg.history=pg.history||[]; pg.history.push({to:"quoted",ts:Date.now(),by:"rep"}); }
     queueState(); renderCatFlow(card); renderSummary(); buzz(12);
     document.getElementById("sendNote").innerHTML = '<div class="note"><b>Finalists sent.</b> The package — renders + itemized estimates for the marked options — is on the record and in the customer\'s share.</div>';
   });
@@ -3695,12 +3778,14 @@ function renderCatFinish(card){
   var box = "";
   (c.options||[]).forEach(function(opt){
     var r = opt.render||{state:"idle"};
-    var img = (r.state==="done" && r.url) ? r.url : shell;
+    var img = isCustomerView()
+      ? (optRecordPic(opt) || ((r.state==="done"&&r.url)?r.url:shell))
+      : ((r.state==="done" && r.url) ? r.url : shell);
     var tag = r.state==="done" ? opt.name+(opt.finalist?" — finalist":"")
       : r.state==="queued" ? opt.name+" — rendering…"
       : r.state==="failed" ? opt.name+(r.submitError?" — render couldn't be sent; the scope and estimate still stand":" — render didn't come through; the scope and estimate still stand")
       : opt.name+" — render not started";
-    var est = opt.est||estFor(opt);
+    var est = estForView(opt);
     var estLine = est.pending ? "Estimate pending — price book not fully loaded" : "Total $"+est.total;
     box += '<div class="cat-opt'+(opt.finalist?" finalist":"")+'">'+
       '<div class="cat-shell">'+(img?'<img src="'+img+'" alt="'+opt.name+'">':'<div style="padding:30px;text-align:center;color:var(--muted)">No room photo yet</div>')+
@@ -3748,6 +3833,13 @@ function renderCatFinish(card){
         }
       });
     }
+  }
+  /* rep-side admin: design link, deposit, envelope, program gate,
+     customer-made changes — rep view only, never customer words */
+  if(!isCustomerView()){
+    var adm = cat||ensureCat();
+    box += soloAdminHTML(adm);
+    wireSoloAdmin(card, adm);
   }
   /* rep landing here cold still gets the record chain fired */
   if(!isCustomerView() && (!c.record || c.record.state==="idle")) runRecordRender();
@@ -3830,10 +3922,10 @@ function catSpecText(){
     var pic = optRecordPic(o) || optVisionPic(o);
     if(pic) L.push("  render: "+pic+(optRecordPic(o)?" (record)":" (vision)"));
     else L.push("  render: "+(((c.record&&c.record.state==="queued")||(o.render&&o.render.state==="queued"))?"rendering":"render pending"));
-    var est = o.est||estFor(o);
+    var est = estForView(o);
     if(est.pending) L.push("  estimate: PENDING — price book not fully loaded");
     else {
-      est.lines.forEach(function(Ln){ L.push("  • "+Ln.label+": "+(Ln.amt===null?"—":"$"+Ln.amt)); });
+      if(!isCustomerView()) est.lines.forEach(function(Ln){ L.push("  • "+Ln.label+": "+(Ln.amt===null?"—":"$"+Ln.amt)); });
       L.push("  total: $"+est.total);
       L.push("  "+cashBackFor(est.total).text);
     }
@@ -3870,10 +3962,10 @@ function catSheetHTML(){
     var pic = optRecordPic(o) || optVisionPic(o);
     if(pic) h += '<p class="sh-p"><img src="'+pic+'" style="max-width:340px;border-radius:10px"></p>';
     else h += '<p class="sh-p">Render '+(((c.record&&c.record.state==="queued")||(r.state==="queued"))?"in progress":(((c.record&&c.record.state==="failed")||(r.state==="failed"))?"pending":"not started"))+'</p>';
-    var est = o.est||estFor(o);
+    var est = estForView(o);
     if(est.pending) h += '<p class="sh-p"><b>Estimate pending</b> — price book not fully loaded.</p>';
     else {
-      h += '<ul class="sh-list">'+est.lines.map(function(Ln){return '<li><span>'+escH(Ln.label)+'</span><span>'+(Ln.amt===null?"—":"$"+Ln.amt)+'</span></li>';}).join("")+
+      h += '<ul class="sh-list">'+(isCustomerView()?"":est.lines.map(function(Ln){return '<li><span>'+escH(Ln.label)+'</span><span>'+(Ln.amt===null?"—":"$"+Ln.amt)+'</span></li>';}).join(""))+
         '<li><span><b>Total</b></span><span><b>$'+est.total+'</b></span></li></ul>'+
         '<p class="sh-p">'+escH(cashBackFor(est.total).text)+'</p>';
     }
@@ -3897,9 +3989,9 @@ function catEmailText(){
   L.push(""); L.push("OPTIONS");
   (c.options||[]).forEach(function(o){
     L.push(o.name+(o.finalist?" (finalist)":""));
-    var est=o.est||estFor(o);
+    var est=estForView(o);
     if(est.pending) L.push("  Estimate pending — price book not fully loaded");
-    else { est.lines.forEach(function(Ln){L.push("  - "+Ln.label+": "+(Ln.amt===null?"—":"$"+Ln.amt));}); L.push("  Total: $"+est.total); L.push("  "+cashBackFor(est.total).text); }
+    else { if(!isCustomerView()) est.lines.forEach(function(Ln){L.push("  - "+Ln.label+": "+(Ln.amt===null?"—":"$"+Ln.amt));}); L.push("  Total: $"+est.total); L.push("  "+cashBackFor(est.total).text); }
     var pic = optRecordPic(o) || optVisionPic(o);
     if(pic) L.push("  Render: "+pic);
   });
@@ -3977,6 +4069,239 @@ document.getElementById("pbStrip").addEventListener("click", function(){
   if(pbOpen) renderPriceBook();
 });
 
+/* ================= solo design link — customer assembly =================
+   The rep shares a design link (session code + unguessable token, distinct
+   from the session code and the finalist send). Pre-deposit the link opens
+   read-only; the deposit marker unlocks the assembly studio. Every solo
+   pick writes to the same bound record, marked customer-made. */
+var SOLO_PART_NAMES = {flooring:"Flooring", cabinets:"Cabinets", counters:"Counters",
+  backsplash:"Backsplash", fixtures:"Fixtures & lighting", appliances:"Appliances",
+  tile:"Tile", vanity:"Vanity", lighting:"Lighting"};
+function isSoloView(){ return typeof LS!=="undefined" && LS.solo===true; }
+function isSoloGate(){ return typeof LS!=="undefined" && LS.solo==="gate"; }
+function soloTokenNew(){
+  var t = "";
+  try{ var a=new Uint8Array(12); crypto.getRandomValues(a); t=Array.prototype.map.call(a,function(b){return ("0"+b.toString(36)).slice(-2);}).join(""); }
+  catch(e){ t = Math.random().toString(36).slice(2)+Date.now().toString(36); }
+  return t.slice(0,24);
+}
+function soloLinkFor(c){
+  if(!c.solo || !c.solo.token || !LS.code) return "";
+  return liveLink(LS.code)+"?solo="+c.solo.token;
+}
+/* called after every remote state lands — enters solo, gates it, or
+   shows the revoked page. Re-evaluates on each echo so a deposit set
+   mid-visit unlocks without a reload */
+function maybeEnterSolo(){
+  if(!LS.soloToken || !cat) return;
+  var s = cat.solo;
+  if(!s || s.revoked || s.token!==LS.soloToken){
+    if(LS.solo!=="bad"){ LS.solo="bad"; renderFlow(); renderSummary(); }
+    return;
+  }
+  var want = (cat.deposit && cat.deposit.amount) ? true : "gate";
+  if(LS.solo!==want){ LS.solo=want; renderFlow(); renderSummary(); }
+}
+/* the customer assembles part by part — choices bounded to the catalog
+   pick lists; every change writes the bound record, marked customer-made,
+   and re-runs only that element's transform (the cache law) */
+function soloPick(itemId, choice){
+  if(!isSoloView()) return;
+  var c = ensureCat(); var it = catScopeItem(itemId);
+  if(!it || !it.opts || it.opts.indexOf(choice)<0) return;
+  c.scope[itemId] = choice; delete c.skipped[it.id];
+  c.soloChanges = c.soloChanges || [];
+  c.soloChanges.push({item:itemId, choice:choice, ts:Date.now()});
+  catInvalidateOptions();
+  queueState();
+  if(!c.record || c.record.state==="idle") runRecordRender();
+  renderFlow(); renderSummary();
+}
+/* envelope framing — plain words against the record's own figures; never
+   a fabricated number */
+function envelopeNoteFor(est){
+  if(!est || est.pending) return "Your rep will confirm the numbers on your call.";
+  var env = cat && cat.envelope && cat.envelope.amount;
+  if(!env) return "Your rep will confirm the numbers on your call.";
+  return est.total<=env ? "Included in your plan." : "Beyond your plan's included options — your rep will walk the difference with you.";
+}
+/* grouped customer estimate: every scope line in plain words + ONE total.
+   No per-line price ever renders customer-side */
+function estLinesCustomer(est){
+  if(!est) return '<div class="est-line"><span>Estimate pending</span></div>';
+  if(est.pending) return '<div class="est-line"><span><b>Estimate pending</b> — your rep will confirm the numbers on your call</span></div>';
+  var rows = (est.lines||[]).map(function(L){
+    return '<div class="est-line"><span>'+escH(L.label)+'</span></div>';
+  }).join("");
+  return rows + '<div class="est-total"><span>Total</span><span class="amt">$'+est.total+'</span></div>';
+}
+/* the solo assembly screen — record render on their shell, parts with
+   bounded picks, deposit gate, envelope framing, grouped totals */
+function renderSoloView(card){
+  var c = ensureCat();
+  var locked = !isSoloView();           /* "gate" — read-only pre-deposit */
+  var shell = catShellPhoto();
+  var rec = c.record||{};
+  var pic = (rec.state==="done" && rec.url) ? rec.url : shell;
+  var recNote = rec.state==="queued" ? "Your room preview is updating…"
+    : rec.state==="failed" ? "Your rep is confirming the finishes on the call."
+    : "";
+  card.innerHTML = '<div class="partline"><span class="partchip">Your design studio</span><span class="stepcount">'+tradeName(trade)+'</span></div>'+
+    '<p class="qtext">Build it your way — pick a finish for each part and watch your own room change.</p>'+
+    '<div id="qBody"></div>';
+  var box = card.querySelector("#qBody");
+  var body = '<div class="cat-shell" style="max-width:520px;margin:0 auto">'+
+    (pic?'<img src="'+pic+'" alt="Your room">':'<div style="padding:30px;text-align:center;color:var(--muted)">Your room photo appears here</div>')+
+    (recNote?'<div class="cat-tag">'+recNote+'</div>':"")+'</div>';
+  if(locked){
+    body += '<div class="note" style="margin-top:14px"><b>Your design studio unlocks with your deposit.</b> Until then this page shows your record and quote as sent — your rep walks the picks through with you on the call.</div>';
+  }
+  /* parts — record-step items grouped under their element, the rest under
+     "under the surface". Choices bounded to the catalog pick lists. */
+  var used = {};
+  var partsHTML = "";
+  (CAT_RECORD[trade]||[]).forEach(function(st){
+    var its = st.items.map(function(id){ return catScopeItem(id); }).filter(function(it){ return it && !used[it.id]; });
+    its.forEach(function(it){ used[it.id]=1; });
+    if(!its.length) return;
+    partsHTML += '<div class="opt-label" style="margin-top:16px">'+escH(SOLO_PART_NAMES[st.id]||st.id)+'</div>';
+    its.forEach(function(it){ partsHTML += soloItemHTML(it, locked); });
+  });
+  var rest = catScopeVisible().filter(function(it){ return !used[it.id]; });
+  if(rest.length){
+    partsHTML += '<div class="opt-label" style="margin-top:16px">Under the surface</div>';
+    rest.forEach(function(it){ partsHTML += soloItemHTML(it, locked); });
+  }
+  body += partsHTML;
+  /* honest not-rendered notes — plain words, no machinery */
+  var nr = (rec.notRendered||[]);
+  if(nr.length){
+    body += '<div class="note" style="margin-top:14px">'+nr.map(function(id){
+      var pn = SOLO_PART_NAMES[id]||id;
+      return "Your photo doesn't show the "+pn.toLowerCase()+" area clearly — your rep will confirm that fit on the call.";
+    }).join(" ")+'</div>';
+  }
+  /* the quote as it stands — grouped totals only, envelope framing */
+  body += '<div class="opt-label" style="margin-top:18px">Your options</div>';
+  (c.options||[]).forEach(function(o){
+    var est = estForView(o);
+    body += '<div class="cat-opt"><h3>'+escH(o.name)+(o.finalist?' ✓':'')+'</h3>'+
+      '<div class="cat-est">'+estLinesCustomer(est)+'</div>'+
+      '<div class="cat-cb">'+escH(envelopeNoteFor(est))+'</div></div>';
+  });
+  box.innerHTML = body;
+  /* wire picks */
+  box.querySelectorAll("[data-solo-item]").forEach(function(b){
+    b.addEventListener("click", function(){
+      if(locked) return;
+      soloPick(b.dataset.soloItem, b.dataset.v);
+    });
+  });
+  /* unlocked solo assembles the record on demand — one element at a time
+     through the transform cache; pre-deposit never spends a render */
+  if(isSoloView() && (!c.record || c.record.state==="idle")) runRecordRender();
+}
+function soloItemHTML(it, locked){
+  var c = ensureCat(); var cur = c.scope[it.id];
+  return '<div class="cat-item" style="flex-direction:column;align-items:stretch">'+
+    '<b>'+escH(it.label)+'</b>'+
+    '<div class="chips" style="margin-top:6px">'+it.opts.map(function(o){
+      return '<button data-solo-item="'+it.id+'" data-v="'+escH(o)+'" class="'+(o===cur?"active":"")+'"'+(locked?" disabled":"")+'>'+escH(o)+'</button>';
+    }).join("")+'</div></div>';
+}
+function renderSoloRevoked(card){
+  card.innerHTML = '<div class="partline"><span class="partchip">Design studio</span></div>'+
+    '<p class="qtext">This link is no longer active.</p>'+
+    '<p class="qhelp">Ask your rep for a fresh design link — your record and quote are safe on their end.</p>';
+}
+/* rep-side admin: solo link, deposit marker, envelope, program gate,
+   customer-made change list — all on the finish screen, rep only */
+function soloAdminHTML(c){
+  var h = '<div class="cat-sub" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px"><b>Customer design link</b><br>';
+  if(!LS.code){
+    h += 'Start a live session first — the design link rides on it.</div>';
+  } else if(c.solo && c.solo.token && !c.solo.revoked){
+    h += '<div class="ziprow"><input id="soloLink" type="text" readonly value="'+escH(soloLinkFor(c))+'" style="text-align:left;font-size:12px"></div>'+
+      '<div class="qnav" style="margin-top:6px"><button class="btn" id="soloCopy">Copy link</button>'+
+      '<button class="btn" id="soloRegen">Regenerate</button>'+
+      '<button class="btn" id="soloRevoke">Revoke</button></div>';
+  } else {
+    h += (c.solo&&c.solo.revoked?'<div class="note" style="margin:4px 0">Link revoked.</div>':'')+
+      '<button class="btn" id="soloGen">Create design link</button></div>';
+  }
+  /* deposit marker — rep-set, no payment processing */
+  var d = c.deposit||{};
+  h += '<div class="cat-sub" style="margin-top:12px"><b>Deposit</b> — '+(d.amount?('$'+d.amount+' on '+escH(d.date||"date not set")):'not set — the design link stays read-only')+'<br>'+
+    '<div class="ziprow" style="margin-top:6px"><input id="depAmt" type="text" inputmode="decimal" placeholder="Amount $" value="'+(d.amount||"")+'" style="text-align:left">'+
+    '<input id="depDate" type="date" value="'+(d.date||"")+'" style="text-align:left"></div>'+
+    '<button class="btn" id="depSet" style="margin-top:6px">Set deposit</button></div>';
+  /* envelope — rep-entered expected commission; customer sees plain framing only */
+  var env = c.envelope&&c.envelope.amount;
+  h += '<div class="cat-sub" style="margin-top:12px"><b>Plan envelope</b> — '+(env?('$'+env):'not set — framing reads "rep will confirm"')+'<br>'+
+    '<div class="ziprow" style="margin-top:6px"><input id="envAmt" type="text" inputmode="decimal" placeholder="Expected commission $ (rep only)" value="'+(env||"")+'" style="text-align:left"></div>'+
+    '<button class="btn" id="envSet" style="margin-top:6px">Set envelope</button></div>';
+  /* program gate — nothing program-facing keys off anything but active */
+  var p = c.program||{state:"none",history:[]};
+  var labels = {none:"Not started", quoted:"Quote issued", approved:"Approved", active:"Program active"};
+  h += '<div class="cat-sub" style="margin-top:12px"><b>Program</b> — '+escH(labels[p.state]||p.state)+
+    ' <span class="src">(approval unlocks once a quote is on file)</span><br>'+
+    '<div class="qnav" style="margin-top:6px">'+
+    '<button class="btn" id="progQuote"'+((p.state==="none"&&(c.sends||[]).length)?"":" disabled")+'>Quote issued</button>'+
+    '<button class="btn" id="progApprove"'+((p.state==="quoted")?"":" disabled")+'>Approve</button>'+
+    '<button class="btn" id="progActive"'+((p.state==="approved")?"":" disabled")+'>Program active</button></div>'+
+    ((p.history||[]).length?'<div class="src" style="margin-top:4px">'+p.history.map(function(x){return escH(labels[x.to]||x.to)+" · "+new Date(x.ts).toLocaleString();}).join("<br>")+'</div>':"")+'</div>';
+  /* customer-made changes — identifiable at a glance */
+  if((c.soloChanges||[]).length){
+    h += '<div class="cat-sub" style="margin-top:12px"><b>Customer assembly changes</b><br>'+
+      c.soloChanges.slice(-8).map(function(x){
+        var it = catScopeItem(x.item);
+        return "• "+escH((it?it.label:x.item))+" → "+escH(x.choice)+" · "+new Date(x.ts).toLocaleString();
+      }).join("<br>")+'</div>';
+  }
+  return h+"</div>";
+}
+function wireSoloAdmin(card, c){
+  function on(id, fn){ var el=card.querySelector(id); if(el) el.addEventListener("click", fn); }
+  on("#soloGen", function(){
+    c.solo = {token:soloTokenNew(), created:Date.now(), revoked:false};
+    queueState(); renderCatFlow(card); renderSummary();
+  });
+  on("#soloRegen", function(){
+    c.solo = {token:soloTokenNew(), created:Date.now(), revoked:false};
+    queueState(); renderCatFlow(card); renderSummary();
+  });
+  on("#soloRevoke", function(){
+    if(c.solo) c.solo.revoked = true;
+    queueState(); renderCatFlow(card); renderSummary();
+  });
+  on("#soloCopy", function(){
+    var inp = card.querySelector("#soloLink"); if(!inp) return;
+    inp.select();
+    try{ document.execCommand("copy"); var b=card.querySelector("#soloCopy"); var t=b.textContent; b.textContent="Copied ✓"; setTimeout(function(){b.textContent=t;},1200); }catch(e){}
+  });
+  on("#depSet", function(){
+    var amt = parseFloat(card.querySelector("#depAmt").value);
+    var dt = card.querySelector("#depDate").value;
+    if(isNaN(amt)||amt<=0){ card.querySelector("#depAmt").focus(); return; }
+    c.deposit = {amount:amt, date:dt||new Date().toISOString().slice(0,10), by:"rep", ts:Date.now()};
+    queueState(); renderCatFlow(card); renderSummary();
+  });
+  on("#envSet", function(){
+    var amt = parseFloat(card.querySelector("#envAmt").value);
+    c.envelope = isNaN(amt)||amt<=0 ? null : {amount:amt, by:"rep", ts:Date.now()};
+    queueState(); renderCatFlow(card); renderSummary();
+  });
+  function progSet(to){
+    var p = c.program || (c.program={state:"none",history:[]});
+    p.state = to; p.history = p.history||[];
+    p.history.push({to:to, ts:Date.now(), by:"rep"});
+    queueState(); renderCatFlow(card); renderSummary();
+  }
+  on("#progQuote", function(){ progSet("quoted"); });
+  on("#progApprove", function(){ progSet("approved"); });
+  on("#progActive", function(){ progSet("active"); });
+}
+
 /* ================= live co-drive session =================
    One shared build state per room, synced over a WebSocket to a Cloudflare
    Worker + Durable Object. The solo experience is untouched: without a
@@ -3985,7 +4310,9 @@ document.getElementById("pbStrip").addEventListener("click", function(){
 var LS = {ws:null, code:null, role:null, applying:false, timer:null, myId:"", left:false, pendingCode:null, gotSnapshot:false};
 (function(){
   var m = location.pathname.match(/\/session\/([A-Za-z0-9]{4,12})/i) || location.search.match(/[?&]s=([A-Za-z0-9]{4,12})/i);
+  var sm = location.search.match(/[?&]solo=([A-Za-z0-9]{8,64})/i);
   LS.myId = "c"+Math.random().toString(36).slice(2)+Date.now().toString(36);
+  if(sm) LS.soloToken = sm[1];
   if(m){ LS.pendingCode = m[1].toUpperCase(); LS.role = "customer"; }
 })();
 /* joined customer screens see plain-language labels only; the rep host and
@@ -4266,6 +4593,9 @@ function applyRemote(msg){
     custName = s.custName || "";
     trade = s.trade==="kitchen"||s.trade==="bathroom" ? s.trade : "generator";
     cat = s.cat || null;
+    /* grouped-prices law: the customer payload carries NO per-line price
+       fields — totals only. Strip on intake, not just at render */
+    if(cat && LS.role!=="rep") stripCustomerPrices(cat);
     paintMode();
     var list = isCatalog()?catSteps():steps();
     if(cur<0) cur = 0; if(cur>=list.length) cur = Math.max(0, list.length-1);
@@ -4273,7 +4603,16 @@ function applyRemote(msg){
     document.getElementById("utilX").style.display = outage ? "" : "none";
     document.getElementById("outageBtn").textContent = outage ? "↩ Restore utility power" : "⚡ Simulate an outage";
     renderFlow(); renderDiagram(); renderSummary(); renderMeas();
+    maybeEnterSolo();
   } finally { LS.applying = false; }
+}
+/* remove every per-line amount from the customer-visible record — option
+   totals stay; line-level money never enters the customer payload */
+function stripCustomerPrices(c){
+  if(!c || !c.options) return;
+  c.options.forEach(function(o){
+    if(o.est && Array.isArray(o.est.lines)) o.est.lines.forEach(function(L){ delete L.amt; });
+  });
 }
 function liveLink(code){ return location.origin + "/session/" + code; }
 function showLiveBar(role, code){
