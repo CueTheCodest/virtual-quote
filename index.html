@@ -2987,7 +2987,12 @@ function catRecordSteps(){
 function recStepPrompt(step){
   var parts = step.picks.map(function(p){
     var ch = p.choice;
-    if(p.id==="flooring") ch = ch==="LVP" ? "light luxury vinyl plank (LVP)" : ch;
+    /* flooring gets the spelled-out transformation — a bare acronym
+       under-transforms inside a mask exactly as it did in the total render */
+    if(p.id==="flooring"){
+      var fl = ch==="LVP" ? "light luxury vinyl plank (LVP) flooring" : ch+" flooring";
+      return "the existing floor across the whole visible room → "+fl+", replacing the current floor edge to edge";
+    }
     if(p.id==="appliances") return "replace the appliances in this region with new ones of the same type in exactly the same positions — "+ch.toLowerCase();
     return p.label.toLowerCase()+" → "+ch;
   });
