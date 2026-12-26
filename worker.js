@@ -134,6 +134,68 @@ export default {
       });
     }
 
+    /* Record-render pipeline: locate element regions (VLM boxes), segment
+       them (SAM), then chain masked fills — one element at a time. All are
+       queue submits; polling reuses /api/render-fetch. */
+
+    // VLM: find bounding boxes for named elements, normalized 0-1.
+    if (url.pathname === "/api/locate" && request.method === "POST") {
+      if (!env.FAL_KEY) return Response.json({ error: "render not configured" }, { status: 503 });
+      let body;
+      try { body = await request.json(); } catch { return new Response("bad json", { status: 400 }); }
+      if (!body || !body.image || !Array.isArray(body.targets) || !body.targets.length)
+        return new Response("missing image/targets", { status: 400 });
+      const list = body.targets.slice(0, 12).join(", ");
+      const prompt =
+        "Look at this room photo. For EACH of these elements, give the bounding box of the region " +
+        "the element occupies, as normalized coordinates [x1,y1,x2,y2] where 0,0 is top-left and 1,1 " +
+        "is bottom-right. Elements: " + list + ". If an element is not visible, omit it. " +
+        'Respond with ONLY JSON: {"boxes":{"<element>":[x1,y1,x2,y2], ...}} — no prose.';
+      const r = await fetch("https://fal.run/fal-ai/any-llm/vision", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Key " + env.FAL_KEY },
+        body: JSON.stringify({ image_urls: [body.image], prompt, model: "google/gemini-2.5-flash", temperature: 0.1, max_tokens: 800 }),
+      });
+      const t = await r.text();
+      return new Response(t, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json" } });
+    }
+
+    // SAM segmentation: box prompt → RLE mask(s). Queue submit.
+    if (url.pathname === "/api/segment" && request.method === "POST") {
+      if (!env.FAL_KEY) return Response.json({ error: "render not configured" }, { status: 503 });
+      let body;
+      try { body = await request.json(); } catch { return new Response("bad json", { status: 400 }); }
+      if (!body || !body.image || !body.box) return new Response("missing image/box", { status: 400 });
+      const sub = await fetch("https://queue.fal.run/fal-ai/sam-3/image-rle", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Key " + env.FAL_KEY },
+        body: JSON.stringify({
+          image_url: body.image,
+          box_prompts: [{ x_min: body.box.x_min, y_min: body.box.y_min, x_max: body.box.x_max, y_max: body.box.y_max, object_id: 1 }],
+          apply_mask: false,
+        }),
+      });
+      if (!sub.ok) return Response.json({ error: "segment upstream " + sub.status }, { status: 502 });
+      const j = await sub.json();
+      return Response.json({ request_id: j.request_id, status_url: j.status_url, response_url: j.response_url });
+    }
+
+    // Masked fill: one element, one instruction, only inside the mask.
+    if (url.pathname === "/api/fill" && request.method === "POST") {
+      if (!env.FAL_KEY) return Response.json({ error: "render not configured" }, { status: 503 });
+      let body;
+      try { body = await request.json(); } catch { return new Response("bad json", { status: 400 }); }
+      if (!body || !body.image || !body.mask || !body.prompt) return new Response("missing image/mask/prompt", { status: 400 });
+      const sub = await fetch("https://queue.fal.run/fal-ai/flux-pro/v1/fill", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Key " + env.FAL_KEY },
+        body: JSON.stringify({ image_url: body.image, mask_url: body.mask, prompt: body.prompt, output_format: "jpeg", safety_tolerance: "2" }),
+      });
+      if (!sub.ok) return Response.json({ error: "fill upstream " + sub.status }, { status: 502 });
+      const j = await sub.json();
+      return Response.json({ request_id: j.request_id, status_url: j.status_url, response_url: j.response_url });
+    }
+
     // Either side joins the room's WebSocket.
     if (url.pathname === "/api/ws") {
       const code = (url.searchParams.get("code") || "").toUpperCase();

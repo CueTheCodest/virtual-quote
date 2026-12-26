@@ -2739,6 +2739,10 @@ function catInvalidateOptions(){
     o.est = null;
     var r = o.render;
     if(r && r.state!=="queued"){ r.state="idle"; r.url=null; r.req=null; r.polls=0; r.scopeV=null; }
+    /* the record render obeys the same scope-version law — masks survive
+       (regions don't move with finishes), the chain does not */
+    if(o.record && o.record.state!=="queued"){ o.record={state:"idle",url:null,notRendered:[],dbg:""}; }
+    else if(o.record){ o.record.scopeV=null; }
   });
 }
 function catScopeItem(id){ var v=catScopeVisible(); for(var i=0;i<v.length;i++) if(v[i].id===id) return v[i]; return null; }
@@ -2935,6 +2939,216 @@ function retryPoll(i){
     var c = ensureCat(); var opt = c.options[i];
     if(opt && opt.render && opt.render.state==="queued") pollRender(i);
   }, 6000);
+}
+/* ---- record render: masked per-element edits — the quote of record ----
+   Total render sells the vision; this chain is what the quote stands on.
+   Each scoped surface is edited ONLY inside its own mask (flux-pro fill),
+   chained flooring → cabinets → counters → backsplash → fixtures, and
+   everything outside the masks is the original photo, pixel for pixel.
+   Masks are segmented once per record (SAM) and shared by all options. */
+var CAT_RECORD = {
+  kitchen:[
+    {id:"flooring",   items:["flooring"],                            targets:["floor"]},
+    {id:"cabinets",   items:["cabinets","cabinetFinish","hardware"],  targets:["cabinets","cabinet doors"]},
+    {id:"counters",   items:["counters","counterColor"],              targets:["countertops","countertop"]},
+    {id:"backsplash", items:["backsplash","backsplashStyle"],         targets:["backsplash"]},
+    {id:"fixtures",   items:["faucetFinish","lighting"],              targets:["faucet","sink","light fixtures","pendant lights"]},
+    {id:"appliances", items:["appliances"],                           targets:["refrigerator","range","oven","dishwasher","microwave"]}
+  ],
+  bathroom:[
+    {id:"flooring", items:["flooring"],                                  targets:["floor"]},
+    {id:"tile",     items:["tile","tileColor"],                          targets:["wall tile","tile"]},
+    {id:"vanity",   items:["vanity","vanityFinish","countertop"],        targets:["vanity","bathroom vanity"]},
+    {id:"fixtures", items:["fixtureFinish","hardware"],                  targets:["faucet","fixtures","towel bars","shower fixtures"]},
+    {id:"lighting", items:["lighting"],                                  targets:["light fixtures","vanity lights"]}
+  ]
+};
+function catRecordSteps(){
+  var c = ensureCat(); var out = [];
+  (CAT_RECORD[trade]||[]).forEach(function(st){
+    var picks = [];
+    st.items.forEach(function(id){
+      var it = catScopeItem(id); var ch = c.scope[id];
+      if(it && ch && !/^keep existing/i.test(ch)) picks.push({id:id, label:it.label, choice:ch});
+    });
+    if(picks.length) out.push({id:st.id, picks:picks, targets:st.targets});
+  });
+  return out;
+}
+function recStepPrompt(step){
+  var parts = step.picks.map(function(p){
+    var ch = p.choice;
+    if(p.id==="flooring") ch = ch==="LVP" ? "light luxury vinyl plank (LVP)" : ch;
+    if(p.id==="appliances") return "replace the appliances in this region with new ones of the same type in exactly the same positions — "+ch.toLowerCase();
+    return p.label.toLowerCase()+" → "+ch;
+  });
+  return "Edit only inside the masked region: "+parts.join("; ")+". Keep everything outside the mask and the room itself exactly as it is. Photorealistic.";
+}
+/* generic queue poll — same proxy the vision renders use */
+function queuePoll(req, cb){
+  var n = 0;
+  (function tick(){
+    n++; if(n>60) return cb("poll cap");
+    fetch("/api/render-fetch?u="+encodeURIComponent(req.status_url))
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        if(j.status==="COMPLETED"){
+          fetch("/api/render-fetch?u="+encodeURIComponent(req.response_url))
+            .then(function(r){ return r.json(); })
+            .then(function(j2){ cb(null, j2); })
+            .catch(function(){ cb("result fetch err"); });
+        } else if(j.status==="FAILED") cb("fal FAILED");
+        else setTimeout(tick, 4000);
+      }).catch(function(){ setTimeout(tick, 6000); });
+  })();
+}
+function recSubmit(url, payload){
+  return fetch(url, {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(payload)})
+    .then(function(r){ return r.json(); });
+}
+/* locate element boxes once per record — VLM over the shell */
+function ensureCatLocate(cb){
+  var c = ensureCat();
+  if(c.locate){ cb(c.locate.boxes||{}); return; }
+  if(c.locatePending){ c.locatePending.push(cb); return; }
+  c.locatePending = [cb];
+  var shell = catShellPhoto();
+  if(!shell){ c.locate={boxes:{}}; var p0=c.locatePending; c.locatePending=null; p0.forEach(function(f){f({});}); return; }
+  var targets = [];
+  (CAT_RECORD[trade]||[]).forEach(function(st){ st.targets.forEach(function(t){ if(targets.indexOf(t)<0) targets.push(t); }); });
+  recSubmit("/api/locate", {image:shell, targets:targets}).then(function(j){
+    var text = j && (j.output || j.text || "");
+    var boxes = {};
+    var m = String(text||"").match(/\{[\s\S]*\}/);
+    if(m){ try{ var o=JSON.parse(m[0]); if(o&&o.boxes) boxes=o.boxes; }catch(e){} }
+    c.locate = {boxes:boxes};
+    queueState();
+    var cbs = c.locatePending||[]; c.locatePending=null; cbs.forEach(function(f){f(boxes);});
+  }).catch(function(){ c.locate = {boxes:{}}; var cbs=c.locatePending||[]; c.locatePending=null; cbs.forEach(function(f){f({});}); });
+}
+/* decode COCO-style RLE → white-on-black mask PNG at image dims */
+function rleToMaskPng(rle, w, h){
+  var counts = null;
+  if(rle && typeof rle==="object" && !Array.isArray(rle) && rle.counts) rle = rle.counts;
+  if(typeof rle==="string"){
+    if(rle.charAt(0)==="{"){ try{ var o=JSON.parse(rle); counts=o.counts||null; }catch(e){} }
+    if(!counts) counts = rle.split(/[\s,]+/).map(Number).filter(function(n){return !isNaN(n);});
+  } else if(Array.isArray(rle)) counts = rle;
+  if(counts && Array.isArray(counts[0])) counts = counts[0];
+  if(!counts || !counts.length || !w || !h) return null;
+  var cv = document.createElement("canvas"); cv.width=w; cv.height=h;
+  var x = cv.getContext("2d"); var img = x.createImageData(w,h);
+  var idx=0, on=false, total=w*h;
+  for(var i=0;i<counts.length && idx<total;i++){
+    var n = counts[i]|0;
+    for(var k=0;k<n && idx<total;k++,idx++){ if(on){ img.data[idx*4]=255; img.data[idx*4+1]=255; img.data[idx*4+2]=255; img.data[idx*4+3]=255; } }
+    on = !on;
+  }
+  /* feather the edge slightly — a 1-2px hard edge reads as a paste job */
+  var tmp = document.createElement("canvas"); tmp.width=w; tmp.height=h;
+  var tx = tmp.getContext("2d"); tx.putImageData(img,0,0);
+  var out = document.createElement("canvas"); out.width=w; out.height=h;
+  var ox = out.getContext("2d");
+  try{ ox.filter="blur(3px)"; }catch(e){}
+  ox.drawImage(tmp,0,0);
+  return out.toDataURL("image/png");
+}
+function imgDims(url, cb){
+  var im = new Image();
+  im.onload = function(){ cb(im.naturalWidth, im.naturalHeight); };
+  im.onerror = function(){ cb(0,0); };
+  im.src = url;
+}
+/* mask for one record step: locate box → SAM RLE → PNG. Cached on cat.masks. */
+function ensureStepMask(step, shell, cb){
+  var c = ensureCat();
+  c.masks = c.masks || {};
+  if(c.masks[step.id]){ cb(c.masks[step.id].data || null); return; }
+  c.maskPending = c.maskPending || {};
+  if(c.maskPending[step.id]){ c.maskPending[step.id].push(cb); return; }
+  c.maskPending[step.id] = [cb];
+  function done(png){
+    var cbs = c.maskPending[step.id]||[]; c.maskPending[step.id]=null;
+    cbs.forEach(function(f){ f(png); });
+  }
+  ensureCatLocate(function(boxes){
+    var box = null;
+    for(var t=0;t<step.targets.length && !box;t++){
+      var b = boxes[step.targets[t]] || boxes[step.targets[t].toLowerCase()];
+      if(b && b.length===4) box = b;
+    }
+    if(!box){ c.masks[step.id] = {status:"no-region"}; queueState(); done(null); return; }
+    imgDims(shell, function(w,h){
+      if(!w){ c.masks[step.id]={status:"no-dims"}; queueState(); done(null); return; }
+      var px = {x_min:Math.max(0,Math.round(box[0]*w)), y_min:Math.max(0,Math.round(box[1]*h)),
+                x_max:Math.min(w,Math.round(box[2]*w)), y_max:Math.min(h,Math.round(box[3]*h))};
+      if(px.x_max-px.x_min<8 || px.y_max-px.y_min<8){ c.masks[step.id]={status:"box-too-small",box:px}; queueState(); done(null); return; }
+      recSubmit("/api/segment", {image:shell, box:px}).then(function(j){
+        if(!j || !j.request_id){ c.masks[step.id]={status:"segment-failed"}; queueState(); done(null); return; }
+        queuePoll(j, function(err, res){
+          var png = null;
+          if(!err && res){
+            var rles = res.rle || (res.masks && res.masks[0] && res.masks[0].rle);
+            if(Array.isArray(rles)) rles = rles[0];
+            png = rleToMaskPng(rles, w, h);
+          }
+          c.masks[step.id] = png ? {status:"ok", data:png, box:px} : {status:"mask-unusable", box:px};
+          queueState(); done(png);
+        });
+      }).catch(function(){ c.masks[step.id]={status:"segment-failed"}; queueState(); done(null); });
+    });
+  });
+}
+/* the chain: one masked fill per scoped element, in fixed order */
+function runRecordRender(i){
+  if(isCustomerView()) return;
+  if(trade==="generator") return;
+  var c = ensureCat(); var opt = c.options[i]; if(!opt) return;
+  var rec = opt.record || (opt.record = {state:"idle", url:null, notRendered:[], dbg:""});
+  if(rec.state!=="idle") return;
+  var steps = catRecordSteps();
+  if(!steps.length){ rec.state="failed"; rec.dbg="nothing scoped to mask"; queueState(); return; }
+  var shell = catShellPhoto(); if(!shell){ rec.state="failed"; rec.dbg="no shell photo"; queueState(); return; }
+  rec.state="queued"; rec.scopeV=c.scopeV||0; rec.notRendered=[]; queueState();
+  var cur = shell, k = 0;
+  (function next(){
+    if(k>=steps.length){
+      rec.state="done"; rec.url=cur; rec.dbg="chain complete";
+      queueState(); renderFlow(); renderDiagram(); return;
+    }
+    var step = steps[k++];
+    /* scope moved mid-chain — stop; the record render for the new scope
+       starts fresh on the next options render */
+    if((rec.scopeV||0)!==(ensureCat().scopeV||0)){ rec.state="idle"; rec.dbg="stale scope"; queueState(); return; }
+    ensureStepMask(step, shell, function(maskPng){
+      if(!maskPng){ rec.notRendered.push(step.id); next(); return; }
+      recSubmit("/api/fill", {image:cur, mask:maskPng, prompt:recStepPrompt(step)}).then(function(j){
+        if(!j || !j.request_id){ rec.notRendered.push(step.id); next(); return; }
+        queuePoll(j, function(err, res){
+          var url = res && res.images && res.images[0] && res.images[0].url;
+          if(err || !url){ rec.notRendered.push(step.id); next(); return; }
+          cur = url; next();
+        });
+      }).catch(function(){ rec.notRendered.push(step.id); next(); });
+    });
+  })();
+}
+/* rep-facing record-render status — machinery words stay rep-side only */
+function recStatusText(rec){
+  if(!rec || rec.state==="idle") return "queued";
+  if(rec.state==="queued") return "building — masked edits in progress";
+  if(rec.state==="done") return "done"+(rec.notRendered&&rec.notRendered.length?" — not rendered: "+rec.notRendered.join(", "):"");
+  return "not rendered"+(rec.dbg?" ("+rec.dbg+")":"");
+}
+/* the picture the quote stands on: record render when it landed, else the
+   vision render — never a raw shell */
+function optRecordPic(opt){
+  var rec = opt && opt.record;
+  return (rec && rec.state==="done" && rec.url) ? rec.url : null;
+}
+function optVisionPic(opt){
+  var r = opt && opt.render;
+  return (r && r.state==="done" && r.url) ? r.url : null;
 }
 /* ---- catalog flow rendering ---- */
 function catHead(s, extra){
@@ -3261,6 +3475,8 @@ function renderCatOptions(card, s){
       '<div class="cat-shell">'+(shell?'<img src="'+shell+'" alt="Your room">':'<div style="padding:30px;text-align:center;color:var(--muted)">Add the room photo to see renders on the shell</div>')+renderImg+renderNote+layoutTag+'</div>'+
       '<div class="cat-est">'+estHTML+'</div>'+
       '<div class="cat-cb">'+escH(cb.text)+'</div>'+
+      (!isCustomerView()?'<div class="cat-sub" style="margin-top:6px"><b>Record render:</b> '+recStatusText(opt.record)+
+        (opt.record&&opt.record.state==="done"&&opt.record.url?' <img src="'+opt.record.url+'" style="width:52px;height:52px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-left:6px">':"")+'</div>'+"":"")+
       (subLines.length?'<div class="cat-sub"><b>Under the surface:</b> '+subLines.map(escH).join(" · ")+''+
         ' <button class="btn" data-sub="'+i+'" style="padding:4px 10px;font-size:12px">Spec view</button></div>':'')+
       (!isCustomerView()?'<div class="qnav" style="margin-top:10px"><button class="btn'+(opt.finalist?" primary":"")+'" data-fin="'+i+'">'+(opt.finalist?"✓ Finalist":"Mark finalist")+'</button></div>':"")+
@@ -3272,7 +3488,10 @@ function renderCatOptions(card, s){
     '<button class="btn primary" id="qNext">Finish →</button></div>'+
     '<div id="sendNote"></div>';
   /* fire renders for options the rep is looking at — async, never blocking */
-  c.options.forEach(function(opt,i){ if((opt.render||{}).state==="idle") maybeRenderOption(i); });
+  c.options.forEach(function(opt,i){
+    if((opt.render||{}).state==="idle") maybeRenderOption(i);
+    if((opt.record||{}).state==="idle"||!(opt.record)) runRecordRender(i);
+  });
   card.querySelectorAll("[data-fin]").forEach(function(b){
     b.addEventListener("click", function(){
       var i=+b.dataset.fin; var fin=c.options.filter(function(o){return o.finalist;});
@@ -3330,6 +3549,17 @@ function renderCatFinish(card){
       '<div class="cat-est"><div class="est-line"><span>'+escH(opt.name)+(opt.finalist?' ✓ finalist':'')+'</span><span class="amt">'+escH(estLine)+'</span></div></div>'+
       '</div>';
   });
+  /* rep-only: the record renders are the quote of record — the vision
+     renders above stay the customer-facing sell */
+  if(!isCustomerView()){
+    box += '<div class="cat-sub" style="margin-top:14px"><b>Record renders</b> — the masked-edit pictures the quote stands on:<br>'+
+      (c.options||[]).map(function(o){return "<b>"+o.name+"</b>: "+recStatusText(o.record);}).join("<br>")+'</div>';
+    (c.options||[]).forEach(function(o){
+      if(o.record&&o.record.state==="done"&&o.record.url)
+        box += '<div class="cat-render" style="max-width:300px"><img src="'+o.record.url+'" alt="Record render"><div class="cat-tag">Record render — '+o.name+'</div></div>';
+    });
+    box += '<div id="maskBox"></div>';
+  }
   card.innerHTML = '<div class="partline"><span class="partchip">Done</span><span class="stepcount">Catalog build complete</span></div>'+
     '<div class="prog"><i style="width:100%"></i></div>'+
     '<p class="qtext">That\'s the '+tradeName(trade).toLowerCase()+' build.</p>'+
@@ -3338,6 +3568,45 @@ function renderCatFinish(card){
     '<div class="qnav"><button class="btn" id="qBack">← Back to options</button><span class="spacer"></span><button class="btn primary" id="fSheet">Open the build summary</button></div>';
   card.querySelector("#qBack").addEventListener("click", function(){ finished=false; cur=catSteps().length-1; renderCatFlow(card); });
   card.querySelector("#fSheet").addEventListener("click", openSheet);
+  /* mask overlays — rep inspects exactly what the record render touched */
+  var mb = document.getElementById("maskBox");
+  if(mb && shell && c.masks){
+    var keys = Object.keys(c.masks).filter(function(k){ return c.masks[k] && c.masks[k].data; });
+    if(keys.length){
+      mb.innerHTML = '<div class="opt-label" style="margin-top:12px">Mask overlays — the only regions the record render could touch</div><div class="cat-items" id="maskList"></div>';
+      var wrap = mb.querySelector("#maskList");
+      keys.forEach(function(k){
+        maskOverlayPng(shell, c.masks[k].data, function(url){
+          var d = document.createElement("div"); d.className="cat-item";
+          d.innerHTML = '<div style="flex:1;min-width:0"><b>'+escH(k)+'</b><div class="src">masked region</div></div><img src="'+url+'" style="width:130px;border-radius:6px">';
+          wrap.appendChild(d);
+        });
+      });
+    }
+  }
+  /* rep landing here cold still gets the record chains fired */
+  if(!isCustomerView()){
+    (c.options||[]).forEach(function(o,i){
+      if((o.record||{}).state==="idle"||!o.record) runRecordRender(i);
+    });
+  }
+}
+/* composite shell + mask as a red-tinted overlay so the rep sees the
+   exact pixels the record render was allowed to change */
+function maskOverlayPng(shellPng, maskPng, cb){
+  var s = new Image(), m = new Image(), n = 0;
+  function go(){
+    if(++n<2) return;
+    var w = s.naturalWidth, h = s.naturalHeight; if(!w) return;
+    var cv = document.createElement("canvas"); cv.width=w; cv.height=h;
+    var x = cv.getContext("2d"); x.drawImage(s,0,0,w,h);
+    var mc = document.createElement("canvas"); mc.width=w; mc.height=h;
+    var mx = mc.getContext("2d"); mx.drawImage(m,0,0,w,h);
+    mx.globalCompositeOperation="source-in"; mx.fillStyle="rgba(255,60,60,0.45)"; mx.fillRect(0,0,w,h);
+    x.globalCompositeOperation="source-atop"; x.drawImage(mc,0,0);
+    cb(cv.toDataURL("image/jpeg",.8));
+  }
+  s.onload=go; s.src=shellPng; m.onload=go; m.src=maskPng;
 }
 /* catalog summary bits for the sticky panel */
 function renderCatSummaryPanel(){
@@ -3397,8 +3666,9 @@ function catSpecText(){
   L.push("OPTIONS — renders on the customer's shell photo");
   (c.options||[]).forEach(function(o){
     L.push("• "+o.name+(o.finalist?" (finalist)":"")+(o.layoutChange?" — layout change, artist's view":""));
-    if(o.render&&o.render.state==="done"&&o.render.url) L.push("  render: "+o.render.url);
-    else L.push("  render: "+(o.render?(o.render.state==="queued"?"rendering":"render pending"):"not started"));
+    var pic = optRecordPic(o) || optVisionPic(o);
+    if(pic) L.push("  render: "+pic+(optRecordPic(o)?" (record)":" (vision)"));
+    else L.push("  render: "+((o.record&&(o.record.state==="queued"||o.render&&o.render.state==="queued"))?"rendering":"render pending"));
     var est = o.est||estFor(o);
     if(est.pending) L.push("  estimate: PENDING — price book not fully loaded");
     else {
@@ -3436,8 +3706,9 @@ function catSheetHTML(){
   (c.options||[]).forEach(function(o){
     h += '<h3 style="margin:14px 0 4px">'+o.name+(o.finalist?' — finalist':'')+'</h3>';
     var r = o.render||{};
-    if(r.state==="done"&&r.url) h += '<p class="sh-p"><img src="'+r.url+'" style="max-width:340px;border-radius:10px"></p>';
-    else h += '<p class="sh-p">Render '+(r.state==="queued"?"in progress":(r.state==="failed"?"pending":"not started"))+'</p>';
+    var pic = optRecordPic(o) || optVisionPic(o);
+    if(pic) h += '<p class="sh-p"><img src="'+pic+'" style="max-width:340px;border-radius:10px"></p>';
+    else h += '<p class="sh-p">Render '+(((o.record&&o.record.state==="queued")||(r.state==="queued"))?"in progress":(((o.record&&o.record.state==="failed")||(r.state==="failed"))?"pending":"not started"))+'</p>';
     var est = o.est||estFor(o);
     if(est.pending) h += '<p class="sh-p"><b>Estimate pending</b> — price book not fully loaded.</p>';
     else {
@@ -3468,7 +3739,8 @@ function catEmailText(){
     var est=o.est||estFor(o);
     if(est.pending) L.push("  Estimate pending — price book not fully loaded");
     else { est.lines.forEach(function(Ln){L.push("  - "+Ln.label+": "+(Ln.amt===null?"—":"$"+Ln.amt));}); L.push("  Total: $"+est.total); L.push("  "+cashBackFor(est.total).text); }
-    if(o.render&&o.render.url) L.push("  Render: "+o.render.url);
+    var pic = optRecordPic(o) || optVisionPic(o);
+    if(pic) L.push("  Render: "+pic);
   });
   var gaps=catGaps(); if(gaps.length){L.push("");L.push("STILL NEEDED");gaps.forEach(function(it){L.push("- "+it.label);});}
   L.push(""); L.push("Walk through the build yourself: "+summaryLink());
