@@ -161,11 +161,51 @@ function kitchenScope(){ return {flooring:"LVP", cabinets:"Painted white", cabin
   // restore scope for cleanliness
   Object.assign(w.cat.scope, kitchenScope());
 
+  // ---- FILL CONTRACT: client payload + worker→fal upstream body ----
+  // client → /api/fill must carry `mask`, never `mask_image_url`
+  const fillCalls = calls.filter(c=>c.url.startsWith("/api/fill")&&c.body);
+  ok(fillCalls.length>0 && fillCalls.every(c=>c.body.mask && !c.body.mask_image_url),
+     "client fill payloads carry mask, never mask_image_url ("+fillCalls.length+" checked)");
+  // worker → fal must carry mask_url, never mask_image_url — test the REAL
+  // worker source, not a mock of it
+  const wsrc = fs.readFileSync("worker.js","utf8")
+    .replace('import INDEX_HTML from "./index.html";','const INDEX_HTML="";');
+  fs.writeFileSync("worker.contract-test.mjs", wsrc);
+  const wmod = await import("./worker.contract-test.mjs");
+  let upstream = null;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url,opts)=>{
+    if(String(url).includes("queue.fal.run/fal-ai/flux-pro/v1/fill")){
+      upstream = JSON.parse(opts.body); return {ok:true,json:async()=>({request_id:"r1",status_url:"https://queue.fal.run/x/status",response_url:"https://queue.fal.run/x/result"})};
+    }
+    return {ok:true,json:async()=>({})};
+  };
+  const env = {FAL_KEY:"test-key"};
+  const wr = await wmod.default.fetch(new Request("https://x/api/fill",{method:"POST",headers:{"content-type":"application/json"},
+    body:JSON.stringify({image:"data:image/png;base64,AAA",mask:"data:image/png;base64,BBB",prompt:"p"})}), env);
+  const wj = await wr.json();
+  globalThis.fetch = realFetch;
+  fs.unlinkSync("worker.contract-test.mjs");
+  ok(!!upstream, "worker /api/fill reached the fal upstream");
+  ok(upstream && upstream.mask_url==="data:image/png;base64,BBB" && !upstream.mask_image_url && upstream.image_url && upstream.prompt,
+     "worker→fal body has mask_url (no mask_image_url): "+JSON.stringify(upstream&&Object.keys(upstream)));
+
   // ---- generator untouched ----
   w.setTrade("generator");
   const catBefore = w.cat;
   w.runRecordRender();
   ok(w.cat===catBefore, "generator: runRecordRender no-op");
+
+  // ---- Start over mints a NEW session code for a live rep ----
+  const sessCallsBefore = calls.filter(c=>c.url==="/api/session").length;
+  w.setTrade("kitchen"); w.ensureCat();
+  w.LS.code="OLD123"; w.LS.role="rep"; w.LS.ws=null;
+  w.resetAll();
+  await sleep(300);
+  const sessPosts = calls.filter(c=>c.url==="/api/session");
+  ok(sessPosts.length>sessCallsBefore, "resetAll on live rep POSTs /api/session for a fresh code");
+  ok(w.LS.code!=="OLD123", "old session code released (new code or none, never reused)");
+  w.LS.code=null; w.LS.role=null;
 
   console.log("\n"+pass+" passed, "+fail+" failed");
   process.exit(fail?1:0);

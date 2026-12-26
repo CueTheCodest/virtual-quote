@@ -2674,6 +2674,15 @@ function resetAll(){
   document.getElementById("stage").classList.remove("outage");
   document.getElementById("utilX").style.display = "none";
   document.getElementById("outageBtn").textContent = "⚡ Simulate an outage";
+  /* a restarted walk is a NEW record — mint a fresh session code so the
+     previous walk's record stays intact under its own code */
+  if(LS.code && LS.role==="rep"){
+    try{ if(LS.ws) LS.ws.close(); }catch(e){}
+    LS.ws=null; LS.code=null; LS.role=null;
+    fetch("/api/session",{method:"POST"}).then(function(r){return r.json();})
+      .then(function(j){ if(j&&j.code){ connectLive(j.code,"rep"); queueState(); } })
+      .catch(function(){});
+  }
   renderFlow(); renderDiagram(); renderSummary();
   window.scrollTo({top:0, behavior:"smooth"});
 }
