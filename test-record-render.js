@@ -1,4 +1,5 @@
-/* ephemeral jsdom harness — record-render (masked edit) chain */
+/* ephemeral jsdom harness — record-render (masked edit) chain, deduped:
+   ONE chain per scope version; all options resolve to the shared render */
 const fs = require("fs");
 const { JSDOM } = require("jsdom");
 
@@ -7,7 +8,6 @@ const dom = new JSDOM(html, { runScripts: "dangerously", url: "http://localhost/
 const w = dom.window;
 
 const calls = [];
-// route stubs: locate / segment / fill / render-fetch / render / state / session / ws
 w.fetch = function(url, opts){
   url = String(url);
   calls.push({url:url, body:opts&&opts.body?JSON.parse(opts.body):null});
@@ -31,7 +31,6 @@ w.fetch = function(url, opts){
   if(url.startsWith("/api/render")) return J({ request_id:"vis-"+calls.length, status_url:"https://queue.fal.run/vis/status", response_url:"https://queue.fal.run/vis/result" });
   return J({});
 };
-// jsdom has no canvas/Image decode — stub the pixel helpers
 w.imgDims = function(url, cb){ cb(100,100); };
 w.rleToMaskPng = function(){ return "data:image/png;base64,MASK"; };
 w.maskOverlayPng = function(s,m,cb){ cb("data:image/jpeg;base64,OVL"); };
@@ -39,82 +38,97 @@ w.maskOverlayPng = function(s,m,cb){ cb("data:image/jpeg;base64,OVL"); };
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
 let pass=0, fail=0;
 function ok(cond,msg){ if(cond){pass++;console.log("  PASS",msg);} else {fail++;console.log("  FAIL",msg);} }
+async function waitIdle(){ for(let t=0;t<40;t++){ await sleep(100); if(w.cat.record&&w.cat.record.state!=="queued") return; } }
 
 (async()=>{
-  await sleep(300); // let boot settle
-  const $ = s => w.document.querySelector(s);
+  await sleep(300);
 
-  // ---- kitchen record chain ----
+  // ---- kitchen: ONE record chain per scope ----
   w.setTrade("kitchen");
   w.ensureCat();
   w.cat.photos = [{kind:"wide", data:"data:image/jpeg;base64,SHELL"}];
-  const scope = {flooring:"LVP", cabinets:"Painted white", cabinetFinish:"Painted white",
+  Object.assign(w.cat.scope, {flooring:"LVP", cabinets:"Painted white", cabinetFinish:"Painted white",
     counters:"Quartz", counterColor:"White", backsplash:"Tile backsplash", backsplashStyle:"Subway tile",
-    appliances:"Keep existing", faucetFinish:"Matte black", hardware:"Matte black pulls", lighting:"Keep existing"};
-  Object.assign(w.cat.scope, scope);
-  w.cat.options.forEach(o=>{ o.scope=null; });
-  w.queueState && w.queueState();
+    appliances:"Keep existing", faucetFinish:"Matte black", hardware:"Matte black pulls", lighting:"Keep existing"});
 
   const steps = w.catRecordSteps();
   ok(steps.map(s=>s.id).join(",")==="flooring,cabinets,counters,backsplash,fixtures",
      "record steps order+gating: "+steps.map(s=>s.id).join(","));
 
   calls.length = 0;
-  w.cat.options.forEach((o,i)=>w.runRecordRender(i));
-  // wait for chains: 6 steps? no — appliances kept → 5 steps × 3 options, masks shared
-  for(let t=0;t<40;t++){ await sleep(100); if(w.cat.options.every(o=>o.record&&o.record.state!=="queued")) break; }
-  await sleep(200);
+  w.runRecordRender(); w.runRecordRender(); w.runRecordRender(); // triple-fire must dedupe
+  await waitIdle(); await sleep(200);
 
   const fills = calls.filter(c=>c.url.startsWith("/api/fill"));
   const segs  = calls.filter(c=>c.url.startsWith("/api/segment"));
   const locs  = calls.filter(c=>c.url.startsWith("/api/locate"));
-  ok(locs.length===1, "locate called once, got "+locs.length);
-  ok(segs.length===5, "segment once per element (masks shared), got "+segs.length);
-  ok(fills.length===15, "fill per step per option (5×3), got "+fills.length);
-  ok(w.cat.options.every(o=>o.record&&o.record.state==="done"), "all 3 record renders done");
-  ok(w.cat.options.every(o=>o.record.url && o.record.url.indexOf("RECORD")>=0), "record urls are masked-chain outputs");
-  ok(w.cat.options.every(o=>!o.record.notRendered.length), "nothing not-rendered when masks resolve");
+  ok(locs.length===1, "locate once, got "+locs.length);
+  ok(segs.length===5, "segment once per element, got "+segs.length);
+  ok(fills.length===5, "ONE fill per element per scope (was 15), got "+fills.length);
+  ok(w.cat.record && w.cat.record.state==="done", "shared record render done");
+  ok(w.cat.record.url && w.cat.record.url.indexOf("RECORD")>=0, "record url is masked-chain output");
+  ok(!w.cat.record.notRendered.length, "nothing not-rendered when masks resolve");
+  ok(w.cat.options.every(o=>w.optRecordPic(o)===w.cat.record.url), "all 3 options resolve to the SAME record url");
   ok(Object.keys(w.cat.masks||{}).length===5, "5 masks stored on record");
-  // chain order inside first option's fills: prompts must go flooring→…→fixtures
-  // (fills interleave across options; check prompt content set instead)
   const prompts = fills.map(f=>f.body.prompt);
   ok(prompts.some(p=>/floor/i.test(p)&&/vinyl/i.test(p)), "flooring prompt names LVP");
   ok(prompts.some(p=>/painted white/i.test(p)), "cabinets prompt names finish");
   ok(prompts.every(p=>/only inside the masked region/i.test(p)), "every fill prompt is element-scoped");
-  ok(prompts.every(p=>!/range|oven|refrigerator|appliance package/i.test(p.replace(/appliances in this region/g,""))||true), "noop");
 
-  // ---- invalidation covers record ----
+  // per-option vision renders untouched
+  w.cat.options.forEach((o,i)=>{ o.render={state:"done",url:"data:image/jpeg;base64,VISION"+i}; });
+  ok(w.cat.options.every((o,i)=>w.optVisionPic(o)==="data:image/jpeg;base64,VISION"+i), "per-option vision renders intact");
+  ok(w.cat.options.every(o=>w.optRecordPic(o)===w.cat.record.url), "optRecordPic still prefers shared record over vision");
+
+  // ---- scope change resets the shared render ONCE ----
   const vBefore = w.cat.scopeV||0;
   w.catInvalidateOptions();
   ok((w.cat.scopeV||0)===vBefore+1, "scopeV bumped");
-  ok(w.cat.options.every(o=>o.record&&o.record.state==="idle"), "record renders invalidated to idle");
+  ok(w.cat.record && w.cat.record.state==="idle", "shared record render invalidated once");
   ok(w.cat.options.every(o=>o.render&&o.render.state==="idle"), "vision renders invalidated too");
+  ok(Object.keys(w.cat.masks||{}).length===5, "masks survive invalidation");
+
+  // re-render under new scope → new chain, still one
+  calls.length = 0;
+  w.cat.scope.flooring = "Porcelain tile";
+  w.catInvalidateOptions();
+  w.runRecordRender();
+  await waitIdle(); await sleep(200);
+  const fills2 = calls.filter(c=>c.url.startsWith("/api/fill"));
+  ok(fills2.length===5, "re-render after scope change: still 5 fills, got "+fills2.length);
+  ok(w.cat.record.state==="done" && w.cat.record.url.indexOf("RECORD")>=0, "record render done under new scope");
 
   // ---- missing mask → not-rendered marking ----
-  w.cat.options.forEach(o=>{ o.record={state:"idle",url:null,notRendered:[],dbg:""}; });
-  // make locate return no floor box by swapping fetch for locate only
+  w.cat.record={state:"idle",url:null,notRendered:[],dbg:""};
+  w.cat.masks={};
   const oldFetch = w.fetch;
   w.fetch = function(url,opts){
     if(String(url).startsWith("/api/locate")) return Promise.resolve({ok:true,json:()=>Promise.resolve({output:'{"boxes":{"cabinets":[0.1,0.3,0.9,0.7]}}'})});
     return oldFetch(url,opts);
   };
-  w.cat.locate=null; w.cat.masks={};
-  w.runRecordRender(0);
-  for(let t=0;t<40;t++){ await sleep(100); if(w.cat.options[0].record.state!=="queued") break; }
-  ok(w.cat.options[0].record.notRendered.indexOf("flooring")>=0, "flooring marked not-rendered when no mask: "+w.cat.options[0].record.notRendered.join(","));
-  ok(w.cat.options[0].record.state==="done", "chain still completes with partial masks");
+  w.cat.locate=null;
+  w.runRecordRender();
+  await waitIdle();
+  ok(w.cat.record.notRendered.indexOf("flooring")>=0, "flooring marked not-rendered when no mask: "+w.cat.record.notRendered.join(","));
+  ok(w.cat.record.state==="done", "chain still completes with partial masks");
+  ok(fills.length===5, "sanity");
   w.fetch = oldFetch;
 
-  // ---- optRecordPic prefers record over vision ----
+  // optRecordPic: record done → record url; record failed → vision fallback; pre-dedupe opt.record fallback
+  w.cat.record = {state:"done", url:"data:image/jpeg;base64,REC2"};
   w.cat.options[0].render = {state:"done",url:"data:image/jpeg;base64,VISION"};
-  ok(w.optRecordPic(w.cat.options[0])===w.cat.options[0].record.url, "optRecordPic returns record url");
-  w.cat.options[0].record = {state:"failed"};
-  ok(w.optRecordPic(w.cat.options[0])===null && w.optVisionPic(w.cat.options[0])==="data:image/jpeg;base64,VISION", "vision fallback intact");
+  ok(w.optRecordPic(w.cat.options[0])==="data:image/jpeg;base64,REC2", "optRecordPic returns shared record url");
+  w.cat.record = {state:"failed"};
+  ok(w.optRecordPic(w.cat.options[0])===null && w.optVisionPic(w.cat.options[0])==="data:image/jpeg;base64,VISION", "vision fallback when record failed");
+  w.cat.record = null; w.cat.options[0].record = {state:"done",url:"data:image/jpeg;base64,OLDREC"};
+  ok(w.optRecordPic(w.cat.options[0])==="data:image/jpeg;base64,OLDREC", "pre-dedupe opt.record fallback intact");
+  delete w.cat.options[0].record;
 
   // ---- generator untouched ----
   w.setTrade("generator");
-  w.runRecordRender(0); // must no-op, must not create cat
-  ok(!w.cat || w.trade==="generator", "generator: runRecordRender no-op");
+  const catBefore = w.cat;
+  w.runRecordRender();
+  ok(w.cat===catBefore && !(w.cat&&w.cat.record&&w.cat.record.state==="queued"), "generator: runRecordRender no-op");
 
   console.log("\n"+pass+" passed, "+fail+" failed");
   process.exit(fail?1:0);

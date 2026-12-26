@@ -2739,11 +2739,11 @@ function catInvalidateOptions(){
     o.est = null;
     var r = o.render;
     if(r && r.state!=="queued"){ r.state="idle"; r.url=null; r.req=null; r.polls=0; r.scopeV=null; }
-    /* the record render obeys the same scope-version law — masks survive
-       (regions don't move with finishes), the chain does not */
-    if(o.record && o.record.state!=="queued"){ o.record={state:"idle",url:null,notRendered:[],dbg:""}; }
-    else if(o.record){ o.record.scopeV=null; }
   });
+  /* the record render obeys the same scope-version law — one shared
+     render per scope; masks survive (regions don't move with finishes) */
+  if(c.record && c.record.state!=="queued"){ c.record={state:"idle",url:null,notRendered:[],dbg:""}; }
+  else if(c.record){ c.record.scopeV=null; }
 }
 function catScopeItem(id){ var v=catScopeVisible(); for(var i=0;i<v.length;i++) if(v[i].id===id) return v[i]; return null; }
 function catScopeAnswered(id){ return !!(ensureCat().scope[id]); }
@@ -3100,11 +3100,13 @@ function ensureStepMask(step, shell, cb){
   });
 }
 /* the chain: one masked fill per scoped element, in fixed order */
-function runRecordRender(i){
+/* one masked chain per scope version — the record render depicts the
+   picks; the three options are three prices for the same picture */
+function runRecordRender(){
   if(isCustomerView()) return;
   if(trade==="generator") return;
-  var c = ensureCat(); var opt = c.options[i]; if(!opt) return;
-  var rec = opt.record || (opt.record = {state:"idle", url:null, notRendered:[], dbg:""});
+  var c = ensureCat();
+  var rec = c.record || (c.record = {state:"idle", url:null, notRendered:[], dbg:""});
   if(rec.state!=="idle") return;
   var steps = catRecordSteps();
   if(!steps.length){ rec.state="failed"; rec.dbg="nothing scoped to mask"; queueState(); return; }
@@ -3113,6 +3115,9 @@ function runRecordRender(i){
   var cur = shell, k = 0;
   (function next(){
     if(k>=steps.length){
+      /* last scope check before declaring done — a pick changed while the
+         final fill was in flight must not land as the new scope's render */
+      if((rec.scopeV||0)!==(ensureCat().scopeV||0)){ rec.state="idle"; rec.dbg="stale scope"; queueState(); return; }
       rec.state="done"; rec.url=cur; rec.dbg="chain complete";
       queueState(); renderFlow(); renderDiagram(); return;
     }
@@ -3143,7 +3148,7 @@ function recStatusText(rec){
 /* the picture the quote stands on: record render when it landed, else the
    vision render — never a raw shell */
 function optRecordPic(opt){
-  var rec = opt && opt.record;
+  var rec = (cat && cat.record) || (opt && opt.record); /* opt.record: pre-dedupe records */
   return (rec && rec.state==="done" && rec.url) ? rec.url : null;
 }
 function optVisionPic(opt){
@@ -3475,8 +3480,8 @@ function renderCatOptions(card, s){
       '<div class="cat-shell">'+(shell?'<img src="'+shell+'" alt="Your room">':'<div style="padding:30px;text-align:center;color:var(--muted)">Add the room photo to see renders on the shell</div>')+renderImg+renderNote+layoutTag+'</div>'+
       '<div class="cat-est">'+estHTML+'</div>'+
       '<div class="cat-cb">'+escH(cb.text)+'</div>'+
-      (!isCustomerView()?'<div class="cat-sub" style="margin-top:6px"><b>Record render:</b> '+recStatusText(opt.record)+
-        (opt.record&&opt.record.state==="done"&&opt.record.url?' <img src="'+opt.record.url+'" style="width:52px;height:52px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-left:6px">':"")+'</div>'+"":"")+
+      (!isCustomerView()?'<div class="cat-sub" style="margin-top:6px"><b>Record render:</b> '+recStatusText(c.record)+
+        (c.record&&c.record.state==="done"&&c.record.url?' <img src="'+c.record.url+'" style="width:52px;height:52px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-left:6px">':"")+'</div>'+"":"")+
       (subLines.length?'<div class="cat-sub"><b>Under the surface:</b> '+subLines.map(escH).join(" · ")+''+
         ' <button class="btn" data-sub="'+i+'" style="padding:4px 10px;font-size:12px">Spec view</button></div>':'')+
       (!isCustomerView()?'<div class="qnav" style="margin-top:10px"><button class="btn'+(opt.finalist?" primary":"")+'" data-fin="'+i+'">'+(opt.finalist?"✓ Finalist":"Mark finalist")+'</button></div>':"")+
@@ -3490,8 +3495,8 @@ function renderCatOptions(card, s){
   /* fire renders for options the rep is looking at — async, never blocking */
   c.options.forEach(function(opt,i){
     if((opt.render||{}).state==="idle") maybeRenderOption(i);
-    if((opt.record||{}).state==="idle"||!(opt.record)) runRecordRender(i);
   });
+  if(!c.record || c.record.state==="idle") runRecordRender();
   card.querySelectorAll("[data-fin]").forEach(function(b){
     b.addEventListener("click", function(){
       var i=+b.dataset.fin; var fin=c.options.filter(function(o){return o.finalist;});
@@ -3552,12 +3557,9 @@ function renderCatFinish(card){
   /* rep-only: the record renders are the quote of record — the vision
      renders above stay the customer-facing sell */
   if(!isCustomerView()){
-    box += '<div class="cat-sub" style="margin-top:14px"><b>Record renders</b> — the masked-edit pictures the quote stands on:<br>'+
-      (c.options||[]).map(function(o){return "<b>"+o.name+"</b>: "+recStatusText(o.record);}).join("<br>")+'</div>';
-    (c.options||[]).forEach(function(o){
-      if(o.record&&o.record.state==="done"&&o.record.url)
-        box += '<div class="cat-render" style="max-width:300px"><img src="'+o.record.url+'" alt="Record render"><div class="cat-tag">Record render — '+o.name+'</div></div>';
-    });
+    box += '<div class="cat-sub" style="margin-top:14px"><b>Record render</b> — the masked-edit picture the quote stands on (shared by all three options):<br>'+recStatusText(c.record)+'</div>';
+    if(c.record&&c.record.state==="done"&&c.record.url)
+      box += '<div class="cat-render" style="max-width:300px"><img src="'+c.record.url+'" alt="Record render"><div class="cat-tag">Record render</div></div>';
     box += '<div id="maskBox"></div>';
   }
   card.innerHTML = '<div class="partline"><span class="partchip">Done</span><span class="stepcount">Catalog build complete</span></div>'+
@@ -3584,12 +3586,8 @@ function renderCatFinish(card){
       });
     }
   }
-  /* rep landing here cold still gets the record chains fired */
-  if(!isCustomerView()){
-    (c.options||[]).forEach(function(o,i){
-      if((o.record||{}).state==="idle"||!o.record) runRecordRender(i);
-    });
-  }
+  /* rep landing here cold still gets the record chain fired */
+  if(!isCustomerView() && (!c.record || c.record.state==="idle")) runRecordRender();
 }
 /* composite shell + mask as a red-tinted overlay so the rep sees the
    exact pixels the record render was allowed to change */
@@ -3668,7 +3666,7 @@ function catSpecText(){
     L.push("• "+o.name+(o.finalist?" (finalist)":"")+(o.layoutChange?" — layout change, artist's view":""));
     var pic = optRecordPic(o) || optVisionPic(o);
     if(pic) L.push("  render: "+pic+(optRecordPic(o)?" (record)":" (vision)"));
-    else L.push("  render: "+((o.record&&(o.record.state==="queued"||o.render&&o.render.state==="queued"))?"rendering":"render pending"));
+    else L.push("  render: "+(((c.record&&c.record.state==="queued")||(o.render&&o.render.state==="queued"))?"rendering":"render pending"));
     var est = o.est||estFor(o);
     if(est.pending) L.push("  estimate: PENDING — price book not fully loaded");
     else {
@@ -3708,7 +3706,7 @@ function catSheetHTML(){
     var r = o.render||{};
     var pic = optRecordPic(o) || optVisionPic(o);
     if(pic) h += '<p class="sh-p"><img src="'+pic+'" style="max-width:340px;border-radius:10px"></p>';
-    else h += '<p class="sh-p">Render '+(((o.record&&o.record.state==="queued")||(r.state==="queued"))?"in progress":(((o.record&&o.record.state==="failed")||(r.state==="failed"))?"pending":"not started"))+'</p>';
+    else h += '<p class="sh-p">Render '+(((c.record&&c.record.state==="queued")||(r.state==="queued"))?"in progress":(((c.record&&c.record.state==="failed")||(r.state==="failed"))?"pending":"not started"))+'</p>';
     var est = o.est||estFor(o);
     if(est.pending) h += '<p class="sh-p"><b>Estimate pending</b> — price book not fully loaded.</p>';
     else {
