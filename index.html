@@ -2700,7 +2700,7 @@ document.querySelectorAll(".appliance").forEach(function(el){
 function ensureCat(){
   if(!cat || cat.trade!==trade){
     cat = {trade:trade, photos:[], scope:{}, skipped:{}, custItems:[],
-           options:[], compQuote:null, sends:[]};
+           options:[], compQuote:null, sends:[], scopeV:0, inspire:null};
     CAT_TIER_NAMES.forEach(function(n,i){
       cat.options.push({id:i+1, tier:i+1, name:CAT_TIER_NAMES[i],
         scope:{}, render:{state:"idle"}, est:null, finalist:false, layoutChange:false});
@@ -2734,10 +2734,11 @@ function catSteps(){
    without the other. Queued renders finish; finished/failed/idle restart. */
 function catInvalidateOptions(){
   var c = cat; if(!c || !c.options) return;
+  c.scopeV = (c.scopeV||0)+1;   /* every render stamps the scope version it was submitted under */
   c.options.forEach(function(o){
     o.est = null;
     var r = o.render;
-    if(r && r.state!=="queued"){ r.state="idle"; r.url=null; r.req=null; r.polls=0; }
+    if(r && r.state!=="queued"){ r.state="idle"; r.url=null; r.req=null; r.polls=0; r.scopeV=null; }
   });
 }
 function catScopeItem(id){ var v=catScopeVisible(); for(var i=0;i<v.length;i++) if(v[i].id===id) return v[i]; return null; }
@@ -2822,17 +2823,31 @@ var CAT_VIZ = {
   countertop:"the vanity top"
 };
 function renderPromptFor(opt){
-  var c = ensureCat(); var changes = [];
+  var c = ensureCat(); var changes = []; var floorLine = null;
   catScopeVisible().forEach(function(it){
     if(it.sub) return;
     var ch = c.scope[it.id];
     if(!ch || /^keep existing/i.test(ch)) return;
+    /* flooring leads the list and spells out the whole-room replacement —
+       a bare acronym mid-list was under-weighted and the old floor survived */
+    if(it.id==="flooring"){
+      var fl = ch==="LVP" ? "luxury vinyl plank (LVP)" : ch;
+      floorLine = "the existing floor across the whole visible room → "+fl+" flooring, replacing the current floor edge to edge";
+      return;
+    }
+    /* owner's rule: new appliances only when requested, and only in place —
+       a bare package line licensed the model to place ranges on bare counters */
+    if(it.id==="appliances"){
+      changes.push("the appliances → replace ONLY the appliances already visible in the photo with new ones of the same type in exactly the same positions — no appliance added where none stands, none relocated, no new type appears");
+      return;
+    }
     /* every surface pick must reach the prompt — a pick that cannot be
        phrased is a defect, never silently dropped */
     var viz = CAT_VIZ[it.id];
     if(!viz){ console.warn("[vq render] no viz phrase for scope item "+it.id); viz = "the "+it.label.toLowerCase(); }
     changes.push(viz+" → "+ch);
   });
+  if(floorLine) changes.unshift(floorLine);
   /* Door A: only customer items with a source photo on the record are
      render-attempted — the model never invents a product's look. Items
      without one stay in the quote marked not rendered. */
@@ -2841,6 +2856,7 @@ function renderPromptFor(opt){
   return "Interior renovation photo edit. In this photograph, apply ONLY these listed changes, each fully and completely: "+
     (changes.length ? changes.join("; ") : "refresh the finishes to a professional standard")+
     ". Remove all loose countertop clutter, dishes, and personal items on every surface, including the island — show the finished room clean and staged. "+
+    "Faucet and fixture finishes apply only to faucets and fixtures already visible in the photo — never add a sink, faucet, or any fixture to display a finish. "+
     "Keep the room, camera viewpoint, geometry, layout, proportions, lighting, and shadows exactly as in the photo; every appliance and fixture stays exactly where it is — none is added, removed, relocated, or restyled beyond the listed changes. "+
     "Introduce nothing that is not listed: no new objects, appliances, fixtures, furniture, or finishes. "+
     "Photorealistic magazine-quality interior photograph, same viewpoint. Apply every listed change fully — the finish level sets workmanship quality only and never limits, softens, or skips a listed change ("+hint+").";
@@ -2851,7 +2867,7 @@ function maybeRenderOption(i){
   var r = opt.render || (opt.render = {state:"idle"});
   if(r.state!=="idle") return;
   var shell = catShellPhoto(); if(!shell){ r.state="failed"; return; }
-  r.state = "queued"; queueState();
+  r.state = "queued"; r.scopeV = c.scopeV||0; queueState();
   if(typeof fetch!=="function"){ r.state="failed"; r.submitError=true; queueState(); return; }
   /* queued may only mean a real request is in flight — a submit that
      can't complete flips to failed words within the timeout, never parks */
@@ -2902,8 +2918,12 @@ function pollRender(i){
       }).then(function(j2){
         var imgs = j2 && (j2.images || (j2.image ? [j2.image] : []));
         var url = imgs.length ? imgs[0].url : null;
-        console.log("[vq render]", i, "landed:", !!url);
-        setCatRender(i, {state: url?"done":"failed", url:url, dbg:"landed"});
+        /* scope moved while this render was in flight — the picture shows
+           the OLD scope, so it must not land as done; back to idle and
+           the next options render resubmits under the new scope */
+        var stale = (opt.render.scopeV||0) !== ((ensureCat().scopeV)||0);
+        console.log("[vq render]", i, stale ? "stale — scope changed mid-flight" : "landed:", !!url);
+        setCatRender(i, stale ? {state:"idle", dbg:"stale scope"} : {state: url?"done":"failed", url:url, dbg:"landed"});
       }).catch(function(){ opt.render.dbg="result fetch err"; retryPoll(i); });
     } else if(j.status==="FAILED"){
       setCatRender(i,{state:"failed",dbg:"fal FAILED"});
