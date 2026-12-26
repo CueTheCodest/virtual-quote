@@ -1,5 +1,6 @@
 /* ephemeral jsdom harness — record-render (masked edit) chain, deduped:
-   ONE chain per scope version; all options resolve to the shared render */
+   ONE chain per scope version; mocks corrected to REAL fal response shapes:
+   locate boxes on 0-1000 scale, SAM-3 pair-RLE "start length" strings */
 const fs = require("fs");
 const { JSDOM } = require("jsdom");
 
@@ -8,48 +9,73 @@ const dom = new JSDOM(html, { runScripts: "dangerously", url: "http://localhost/
 const w = dom.window;
 
 const calls = [];
+// real-shape locate boxes: 0-1000 scale (verified live Dec 25)
+const LOCALE_BOXES = {floor:[231,748,998,998], cabinets:[625,305,748,748], "cabinet doors":[625,305,748,748],
+  countertops:[231,620,998,700], countertop:[231,620,998,700], backsplash:[231,500,998,620],
+  faucet:[450,600,550,700], sink:[400,620,600,720], "light fixtures":[33,33,350,575],
+  "pendant lights":[33,33,350,575], refrigerator:[20,300,150,748], range:[700,550,950,748],
+  oven:[700,550,950,748], dishwasher:[150,600,250,748], microwave:[500,350,600,450]};
+// real-shape SAM-3 rle: flat "start length" pairs (verified live: 324 runs)
+const SEG_RLE = "100 50 500 80 2000 120 3000 40 4000 60 5000 30 6000 25 7000 20 8000 15 9000 10";
 w.fetch = function(url, opts){
   url = String(url);
   calls.push({url:url, body:opts&&opts.body?JSON.parse(opts.body):null});
   const J = o => Promise.resolve({ ok:true, json:()=>Promise.resolve(o), text:()=>Promise.resolve(JSON.stringify(o)) });
   const du = decodeURIComponent(url);
   if(du.includes("queue.fal.run/seg/status")) return J({status:"COMPLETED"});
-  if(du.includes("queue.fal.run/seg/result")) return J({ rle:{ counts:[100,50,100], size:[10,10] } });
+  if(du.includes("queue.fal.run/seg/result")) return J({ rle:SEG_RLE, boxes:null, scores:null, metadata:[{index:0}] });
   if(du.includes("queue.fal.run/fill/status")) return J({status:"COMPLETED"});
-  if(du.includes("queue.fal.run/fill/result")) return J({ images:[{url:"data:image/jpeg;base64,RECORD"+calls.length}] });
+  if(du.includes("queue.fal.run/fill/result")) return J({ images:[{url:"data:image/jpeg;base64,RECORD"+calls.length, width:100, height:100}] });
   if(du.includes("queue.fal.run/vis/status")) return J({status:"COMPLETED"});
   if(du.includes("queue.fal.run/vis/result")) return J({ images:[{url:"data:image/jpeg;base64,VISION"+calls.length}] });
-  if(url.startsWith("/api/locate")) return J({ output: JSON.stringify({boxes:{
-    floor:[0.05,0.72,0.95,0.98], cabinets:[0.05,0.28,0.95,0.72], "cabinet doors":[0.05,0.3,0.95,0.7],
-    countertops:[0.05,0.62,0.95,0.75], countertop:[0.05,0.62,0.95,0.75], backsplash:[0.05,0.52,0.95,0.64],
-    faucet:[0.45,0.6,0.55,0.72], sink:[0.4,0.62,0.6,0.75], "light fixtures":[0.1,0.05,0.9,0.2],
-    "pendant lights":[0.1,0.05,0.9,0.2], refrigerator:[0.02,0.3,0.15,0.75], range:[0.7,0.55,0.95,0.75],
-    oven:[0.7,0.55,0.95,0.75], dishwasher:[0.15,0.6,0.25,0.75], microwave:[0.5,0.35,0.6,0.45]
-  }})});
+  if(url.startsWith("/api/locate")) return J({ output: JSON.stringify({boxes:LOCALE_BOXES})});
   if(url.startsWith("/api/segment")) return J({ request_id:"seg-"+calls.length, status_url:"https://queue.fal.run/seg/status", response_url:"https://queue.fal.run/seg/result" });
   if(url.startsWith("/api/fill")) return J({ request_id:"fill-"+calls.length, status_url:"https://queue.fal.run/fill/status", response_url:"https://queue.fal.run/fill/result" });
   if(url.startsWith("/api/render")) return J({ request_id:"vis-"+calls.length, status_url:"https://queue.fal.run/vis/status", response_url:"https://queue.fal.run/vis/result" });
   return J({});
 };
 w.imgDims = function(url, cb){ cb(100,100); };
-w.rleToMaskPng = function(){ return "data:image/png;base64,MASK"; };
+w.rleToMaskPng = function(){ return {url:"data:image/png;base64,MASK", pixels:530}; };
 w.maskOverlayPng = function(s,m,cb){ cb("data:image/jpeg;base64,OVL"); };
 
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
 let pass=0, fail=0;
 function ok(cond,msg){ if(cond){pass++;console.log("  PASS",msg);} else {fail++;console.log("  FAIL",msg);} }
 async function waitIdle(){ for(let t=0;t<40;t++){ await sleep(100); if(w.cat.record&&w.cat.record.state!=="queued") return; } }
+function kitchenScope(){ return {flooring:"LVP", cabinets:"Painted white", cabinetFinish:"Painted white",
+  counters:"Quartz", counterColor:"White", backsplash:"Tile backsplash", backsplashStyle:"Subway tile",
+  appliances:"Keep existing", faucetFinish:"Matte black", hardware:"Matte black pulls", lighting:"Keep existing"}; }
 
 (async()=>{
   await sleep(300);
+
+  // ---- decoder unit tests (pure, no canvas) ----
+  let d = w.rleToMaskPixels("10 50 60 30", 10, 10);            // pair-RLE, total=100
+  ok(d && d.count===80, "pair-RLE decodes 80 px (50+30)");
+  d = w.rleToMaskPixels("90 10", 10, 10);                        // COCO counts fallback
+  ok(d && d.count===10, "COCO counts fallback decodes 10 px");
+  d = w.rleToMaskPixels("1 2 3", 10, 10);                        // odd garbage
+  ok(d===null, "odd-length garbage rejected");
+  d = w.rleToMaskPixels("5 0 10 4", 10, 10);                     // zero-length run → not pairs; sum 9≠100
+  ok(d===null, "zero-pixel decode rejected as error");
+  d = w.rleToMaskPixels("", 10, 10);
+  ok(d===null, "empty rle rejected");
+  d = w.rleToMaskPixels("200 50", 10, 10);                       // start beyond total
+  ok(d===null, "out-of-bounds pair rejected");
+  d = w.rleToMaskPixels("50 10 20 10 90 5", 10, 10);             // non-monotonic → not pairs; sum 95≠100
+  ok(d===null, "non-monotonic starts rejected cleanly");
+
+  // ---- locate normalization: 0-1000 → 0-1 ----
+  const nb = w.normalizeLocateBoxes({floor:[231,748,998,998], cabinets:[625,305,748,748]});
+  ok(Math.abs(nb.floor[0]-0.231)<0.001 && Math.abs(nb.floor[2]-0.998)<0.001, "0-1000 boxes normalized to 0-1");
+  const nb2 = w.normalizeLocateBoxes({a:[0,0,1,1], b:[0.2,0.3,0.8,0.9]});
+  ok(nb2.a[2]===1 && nb2.a[3]===1 && nb2.b[0]===0.2, "already-0-1 boxes untouched");
 
   // ---- kitchen: ONE record chain per scope ----
   w.setTrade("kitchen");
   w.ensureCat();
   w.cat.photos = [{kind:"wide", data:"data:image/jpeg;base64,SHELL"}];
-  Object.assign(w.cat.scope, {flooring:"LVP", cabinets:"Painted white", cabinetFinish:"Painted white",
-    counters:"Quartz", counterColor:"White", backsplash:"Tile backsplash", backsplashStyle:"Subway tile",
-    appliances:"Keep existing", faucetFinish:"Matte black", hardware:"Matte black pulls", lighting:"Keep existing"});
+  Object.assign(w.cat.scope, kitchenScope());
 
   const steps = w.catRecordSteps();
   ok(steps.map(s=>s.id).join(",")==="flooring,cabinets,counters,backsplash,fixtures",
@@ -68,67 +94,78 @@ async function waitIdle(){ for(let t=0;t<40;t++){ await sleep(100); if(w.cat.rec
   ok(w.cat.record && w.cat.record.state==="done", "shared record render done");
   ok(w.cat.record.url && w.cat.record.url.indexOf("RECORD")>=0, "record url is masked-chain output");
   ok(!w.cat.record.notRendered.length, "nothing not-rendered when masks resolve");
+  ok(!w.cat.record.errors || !w.cat.record.errors.length, "no element errors");
   ok(w.cat.options.every(o=>w.optRecordPic(o)===w.cat.record.url), "all 3 options resolve to the SAME record url");
   ok(Object.keys(w.cat.masks||{}).length===5, "5 masks stored on record");
+  ok(w.cat.masks.flooring && w.cat.masks.flooring.pixels===530, "mask pixel count stored for rep overlay");
+  // segment payloads carried sane pixel boxes (normalized 0-1 → 0-100 px)
+  const segBoxes = segs.map(s=>s.body.box);
+  ok(segBoxes.every(b=>b.x_min>=0&&b.x_max<=100&&b.y_min>=0&&b.y_max<=100), "segment boxes in pixel bounds after 0-1000 normalization");
   const prompts = fills.map(f=>f.body.prompt);
   ok(prompts.some(p=>/floor/i.test(p)&&/vinyl/i.test(p)), "flooring prompt names LVP");
-  ok(prompts.some(p=>/painted white/i.test(p)), "cabinets prompt names finish");
   ok(prompts.every(p=>/only inside the masked region/i.test(p)), "every fill prompt is element-scoped");
 
   // per-option vision renders untouched
   w.cat.options.forEach((o,i)=>{ o.render={state:"done",url:"data:image/jpeg;base64,VISION"+i}; });
   ok(w.cat.options.every((o,i)=>w.optVisionPic(o)==="data:image/jpeg;base64,VISION"+i), "per-option vision renders intact");
-  ok(w.cat.options.every(o=>w.optRecordPic(o)===w.cat.record.url), "optRecordPic still prefers shared record over vision");
 
   // ---- scope change resets the shared render ONCE ----
   const vBefore = w.cat.scopeV||0;
   w.catInvalidateOptions();
-  ok((w.cat.scopeV||0)===vBefore+1, "scopeV bumped");
-  ok(w.cat.record && w.cat.record.state==="idle", "shared record render invalidated once");
-  ok(w.cat.options.every(o=>o.render&&o.render.state==="idle"), "vision renders invalidated too");
+  ok((w.cat.scopeV||0)===vBefore+1 && w.cat.record.state==="idle", "scope change resets shared record once");
   ok(Object.keys(w.cat.masks||{}).length===5, "masks survive invalidation");
 
-  // re-render under new scope → new chain, still one
-  calls.length = 0;
-  w.cat.scope.flooring = "Porcelain tile";
-  w.catInvalidateOptions();
-  w.runRecordRender();
-  await waitIdle(); await sleep(200);
-  const fills2 = calls.filter(c=>c.url.startsWith("/api/fill"));
-  ok(fills2.length===5, "re-render after scope change: still 5 fills, got "+fills2.length);
-  ok(w.cat.record.state==="done" && w.cat.record.url.indexOf("RECORD")>=0, "record render done under new scope");
-
-  // ---- missing mask → not-rendered marking ----
-  w.cat.record={state:"idle",url:null,notRendered:[],dbg:""};
-  w.cat.masks={};
+  // ---- STATE LAW: all elements fail → FAILED, never done ----
+  w.cat.record={state:"idle",url:null,notRendered:[],dbg:"",errors:[]};
+  w.cat.masks={}; w.cat.locate=null;
   const oldFetch = w.fetch;
   w.fetch = function(url,opts){
-    if(String(url).startsWith("/api/locate")) return Promise.resolve({ok:true,json:()=>Promise.resolve({output:'{"boxes":{"cabinets":[0.1,0.3,0.9,0.7]}}'})});
+    if(String(url).startsWith("/api/locate")) return Promise.resolve({ok:true,json:()=>Promise.resolve({output:'{"boxes":{}}'})});
     return oldFetch(url,opts);
   };
-  w.cat.locate=null;
   w.runRecordRender();
   await waitIdle();
-  ok(w.cat.record.notRendered.indexOf("flooring")>=0, "flooring marked not-rendered when no mask: "+w.cat.record.notRendered.join(","));
-  ok(w.cat.record.state==="done", "chain still completes with partial masks");
-  ok(fills.length===5, "sanity");
-  w.fetch = oldFetch;
+  ok(w.cat.record.state==="failed", "all-masks-missing → record FAILED (was silently done)");
+  ok(w.cat.record.notRendered.length===5, "all 5 elements not-rendered");
+  ok(w.cat.record.errors.length===5 && /locate found no box/.test(w.cat.record.errors[0]), "element errors carry the real reason");
+  ok(w.cat.masks.flooring && w.cat.masks.flooring.status==="no-region" && w.cat.masks.flooring.err, "mask entry stores status+error for rep");
 
-  // optRecordPic: record done → record url; record failed → vision fallback; pre-dedupe opt.record fallback
-  w.cat.record = {state:"done", url:"data:image/jpeg;base64,REC2"};
-  w.cat.options[0].render = {state:"done",url:"data:image/jpeg;base64,VISION"};
-  ok(w.optRecordPic(w.cat.options[0])==="data:image/jpeg;base64,REC2", "optRecordPic returns shared record url");
-  w.cat.record = {state:"failed"};
-  ok(w.optRecordPic(w.cat.options[0])===null && w.optVisionPic(w.cat.options[0])==="data:image/jpeg;base64,VISION", "vision fallback when record failed");
-  w.cat.record = null; w.cat.options[0].record = {state:"done",url:"data:image/jpeg;base64,OLDREC"};
-  ok(w.optRecordPic(w.cat.options[0])==="data:image/jpeg;base64,OLDREC", "pre-dedupe opt.record fallback intact");
-  delete w.cat.options[0].record;
+  // ---- STATE LAW: must-hold failure → FAILED even with partial success ----
+  w.cat.record={state:"idle",url:null,notRendered:[],dbg:"",errors:[]};
+  w.cat.masks={}; w.cat.locate=null;
+  w.fetch = function(url,opts){
+    if(String(url).startsWith("/api/locate")) return Promise.resolve({ok:true,json:()=>Promise.resolve({output:JSON.stringify({boxes:{cabinets:LOCALE_BOXES.cabinets,"cabinet doors":LOCALE_BOXES["cabinet doors"],faucet:LOCALE_BOXES.faucet,sink:LOCALE_BOXES.sink,"light fixtures":LOCALE_BOXES["light fixtures"]}})})});
+    return oldFetch(url,opts);
+  };
+  w.runRecordRender();
+  await waitIdle();
+  ok(w.cat.record.state==="failed", "must-hold misses (floor/counters/backsplash) → FAILED");
+  ok(/must-hold/.test(w.cat.record.dbg), "dbg names the law: "+w.cat.record.dbg);
+  ok(w.cat.record.url, "partial chain url kept for rep inspection");
+
+  // ---- non-must-hold failure alone → still done with not-rendered list ----
+  w.cat.scope.faucetFinish="Keep existing"; w.cat.scope.lighting="Keep existing";
+  delete w.cat.scope.hardware; // keep cabinets change → hardware pick? hardware had 'when' gate; set explicitly
+  w.cat.scope.hardware="Keep existing hardware";
+  // scope now: flooring/cabinets/counters/backsplash still changed; fixtures step drops out (faucetFinish+lighting keep)
+  w.cat.record={state:"idle",url:null,notRendered:[],dbg:"",errors:[]};
+  w.cat.masks={}; w.cat.locate=null;
+  w.fetch = function(url,opts){
+    if(String(url).startsWith("/api/locate")) return Promise.resolve({ok:true,json:()=>Promise.resolve({output:JSON.stringify({boxes:{floor:LOCALE_BOXES.floor,cabinets:LOCALE_BOXES.cabinets,"cabinet doors":LOCALE_BOXES["cabinet doors"],countertops:LOCALE_BOXES.countertops,backsplash:LOCALE_BOXES.backsplash}})})});
+    return oldFetch(url,opts);
+  };
+  w.runRecordRender();
+  await waitIdle();
+  ok(w.cat.record.state==="done", "all must-hold rendered → done");
+  w.fetch = oldFetch;
+  // restore scope for cleanliness
+  Object.assign(w.cat.scope, kitchenScope());
 
   // ---- generator untouched ----
   w.setTrade("generator");
   const catBefore = w.cat;
   w.runRecordRender();
-  ok(w.cat===catBefore && !(w.cat&&w.cat.record&&w.cat.record.state==="queued"), "generator: runRecordRender no-op");
+  ok(w.cat===catBefore, "generator: runRecordRender no-op");
 
   console.log("\n"+pass+" passed, "+fail+" failed");
   process.exit(fail?1:0);

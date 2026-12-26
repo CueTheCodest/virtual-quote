@@ -148,8 +148,8 @@ export default {
       const list = body.targets.slice(0, 12).join(", ");
       const prompt =
         "Look at this room photo. For EACH of these elements, give the bounding box of the region " +
-        "the element occupies, as normalized coordinates [x1,y1,x2,y2] where 0,0 is top-left and 1,1 " +
-        "is bottom-right. Elements: " + list + ". If an element is not visible, omit it. " +
+        "the element occupies, as integer coordinates [x1,y1,x2,y2] on a 0-1000 scale where 0,0 is " +
+        "top-left and 1000,1000 is bottom-right. Elements: " + list + ". If an element is not visible, omit it. " +
         'Respond with ONLY JSON: {"boxes":{"<element>":[x1,y1,x2,y2], ...}} — no prose.';
       const r = await fetch("https://fal.run/fal-ai/any-llm/vision", {
         method: "POST",
