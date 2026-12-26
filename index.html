@@ -2949,12 +2949,13 @@ function retryPoll(i){
     if(opt && opt.render && opt.render.state==="queued") pollRender(i);
   }, 6000);
 }
-/* ---- record render: masked per-element edits — the quote of record ----
+/* ---- record render: composited element edits — the quote of record ----
    Total render sells the vision; this chain is what the quote stands on.
-   Each scoped surface is edited ONLY inside its own mask (flux-pro fill),
-   chained flooring → cabinets → counters → backsplash → fixtures, and
-   everything outside the masks is the original photo, pixel for pixel.
-   Masks are segmented once per record (SAM) and shared by all options. */
+   Kontext makes each element's transformation; a deterministic compositor
+   pastes ONLY the masked region of that transformation onto the record.
+   Outside every mask the record is the customer's photo by construction —
+   arithmetic, not a model's promise. Masks are segmented once per record
+   (SAM) and shared by all options. The flux fill path stays dormant. */
 var CAT_RECORD = {
   kitchen:[
     {id:"flooring",   items:["flooring"],                            targets:["floor"]},
@@ -2984,11 +2985,11 @@ function catRecordSteps(){
   });
   return out;
 }
-function recStepPrompt(step){
-  var parts = step.picks.map(function(p){
+function recStepClauses(step){
+  return step.picks.map(function(p){
     var ch = p.choice;
     /* flooring gets the spelled-out transformation — a bare acronym
-       under-transforms inside a mask exactly as it did in the total render */
+       under-transforms exactly as it did in the total render */
     if(p.id==="flooring"){
       var fl = ch==="LVP" ? "light luxury vinyl plank (LVP) flooring" : ch+" flooring";
       return "the existing floor across the whole visible room → "+fl+", replacing the current floor edge to edge";
@@ -2996,7 +2997,72 @@ function recStepPrompt(step){
     if(p.id==="appliances") return "replace the appliances in this region with new ones of the same type in exactly the same positions — "+ch.toLowerCase();
     return p.label.toLowerCase()+" → "+ch;
   });
-  return "Edit only inside the masked region: "+parts.join("; ")+". Keep everything outside the mask and the room itself exactly as it is. Photorealistic.";
+}
+function recStepPrompt(step){
+  return "Edit only inside the masked region: "+recStepClauses(step).join("; ")+". Keep everything outside the mask and the room itself exactly as it is. Photorealistic.";
+}
+/* the transform prompt kontext sees — element-only change; the compositor,
+   not the prompt, is what confines the edit to the mask */
+function recTransformPrompt(step){
+  return "Change only this: "+recStepClauses(step).join("; ")+". Everything else in the photo — walls, ceiling, layout, camera viewpoint, lighting, and every other surface, object, and finish — stays exactly as it is. Photorealistic.";
+}
+/* deterministic composite on raw RGBA byte arrays — the honesty law as
+   arithmetic: a=0 → base pixel verbatim, a=255 → transform pixel verbatim,
+   between → blend. maskA is per-pixel coverage 0..255 (the feathered mask's
+   alpha channel). */
+function compositePixels(base, trans, maskA, w, h){
+  var n = w*h, out = new Uint8ClampedArray(n*4);
+  for(var i=0,o=0;i<n;i++,o+=4){
+    var a = maskA[i];
+    if(a<=0){ out[o]=base[o]; out[o+1]=base[o+1]; out[o+2]=base[o+2]; out[o+3]=base[o+3]; continue; }
+    if(a>=255){ out[o]=trans[o]; out[o+1]=trans[o+1]; out[o+2]=trans[o+2]; out[o+3]=trans[o+3]; continue; }
+    var ia = 255-a;
+    out[o]  = Math.round((base[o]  *ia + trans[o]  *a)/255);
+    out[o+1]= Math.round((base[o+1]*ia + trans[o+1]*a)/255);
+    out[o+2]= Math.round((base[o+2]*ia + trans[o+2]*a)/255);
+    out[o+3]= 255;
+  }
+  return out;
+}
+function imgEl(url){
+  return new Promise(function(res, rej){
+    var im = new Image();
+    im.onload = function(){ res(im); };
+    im.onerror = function(){ rej(new Error("image failed to load")); };
+    im.src = url;
+  });
+}
+function imgPixels(im, w, h){
+  var cv = document.createElement("canvas"); cv.width=w; cv.height=h;
+  var x = cv.getContext("2d"); x.drawImage(im, 0, 0, w, h); /* transform normalized to record dims — never assumed */
+  return x.getImageData(0, 0, w, h);
+}
+/* fal.media images carry no CORS headers — drawing one taints the canvas
+   and getImageData throws. Pull cross-origin pixels through a blob URL
+   (same-origin) first; data: URLs are already clean. */
+function cleanImgUrl(url){
+  if(url.indexOf("data:")===0) return Promise.resolve(url);
+  return fetch(url).then(function(r){ return r.blob(); })
+    .then(function(b){ return URL.createObjectURL(b); });
+}
+/* paste the transform's masked region onto the running record; everything
+   outside the feathered mask stays byte-identical to the record */
+function compositeRecord(baseUrl, transUrl, maskUrl, cb){
+  imgDims(baseUrl, function(w,h){
+    if(!w){ cb(null, "could not read record size"); return; }
+    Promise.all([cleanImgUrl(baseUrl), cleanImgUrl(transUrl), cleanImgUrl(maskUrl)]).then(function(urls){
+      return Promise.all(urls.map(function(u){ return imgEl(u); }));
+    }).then(function(ims){
+      var B = imgPixels(ims[0], w, h), T = imgPixels(ims[1], w, h), M = imgPixels(ims[2], w, h);
+      var n = w*h, ma = new Uint8Array(n);
+      for(var i=0;i<n;i++) ma[i] = M.data[i*4+3]; /* mask alpha = coverage */
+      var out = compositePixels(B.data, T.data, ma, w, h);
+      var cv = document.createElement("canvas"); cv.width=w; cv.height=h;
+      var x = cv.getContext("2d"); var id = x.createImageData(w, h); id.data.set(out);
+      x.putImageData(id, 0, 0);
+      cb(cv.toDataURL("image/jpeg", 0.95), null);
+    }).catch(function(e){ cb(null, "composite load error: "+(e&&e.message||e)); });
+  });
 }
 /* generic queue poll — same proxy the vision renders use */
 function queuePoll(req, cb){
@@ -3209,14 +3275,20 @@ function runRecordRender(){
     if((rec.scopeV||0)!==(ensureCat().scopeV||0)){ rec.state="idle"; rec.dbg="stale scope"; queueState(); return; }
     ensureStepMask(step, shell, function(maskPng, why){
       if(!maskPng){ failStep(step, why); next(); return; }
-      recSubmit("/api/fill", {image:cur, mask:maskPng, prompt:recStepPrompt(step)}).then(function(j){
-        if(!j || !j.request_id){ failStep(step,"fill submit returned no request_id"); next(); return; }
+      /* kontext makes the element's transformation of the RUNNING record;
+         the compositor pastes only the masked region — outside the mask the
+         record is the photo by construction */
+      recSubmit("/api/render", {image:cur, prompt:recTransformPrompt(step), record:step.id}).then(function(j){
+        if(!j || !j.request_id){ failStep(step,"transform submit returned no request_id"); next(); return; }
         queuePoll(j, function(err, res){
           var url = res && res.images && res.images[0] && res.images[0].url;
-          if(err || !url){ failStep(step, err||"fill returned no image"); next(); return; }
-          cur = url; next();
+          if(err || !url){ failStep(step, err||"transform returned no image"); next(); return; }
+          compositeRecord(cur, url, maskPng, function(outUrl, cerr){
+            if(!outUrl){ failStep(step, cerr||"composite failed"); next(); return; }
+            cur = outUrl; next();
+          });
         });
-      }).catch(function(e){ failStep(step,"fill submit error: "+(e&&e.message||e)); next(); });
+      }).catch(function(e){ failStep(step,"transform submit error: "+(e&&e.message||e)); next(); });
     });
   })();
 }

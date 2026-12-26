@@ -26,14 +26,22 @@ w.fetch = function(url, opts){
   if(du.includes("queue.fal.run/seg/result")) return J({ rle:SEG_RLE, boxes:null, scores:null, metadata:[{index:0}] });
   if(du.includes("queue.fal.run/fill/status")) return J({status:"COMPLETED"});
   if(du.includes("queue.fal.run/fill/result")) return J({ images:[{url:"data:image/jpeg;base64,RECORD"+calls.length, width:100, height:100}] });
+  if(du.includes("queue.fal.run/rec/status")) return J({status:"COMPLETED"});
+  if(du.includes("queue.fal.run/rec/result")) return J({ images:[{url:"data:image/jpeg;base64,TRANSFORM"+calls.length, width:100, height:100}] });
   if(du.includes("queue.fal.run/vis/status")) return J({status:"COMPLETED"});
   if(du.includes("queue.fal.run/vis/result")) return J({ images:[{url:"data:image/jpeg;base64,VISION"+calls.length}] });
   if(url.startsWith("/api/locate")) return J({ output: JSON.stringify({boxes:LOCALE_BOXES})});
   if(url.startsWith("/api/segment")) return J({ request_id:"seg-"+calls.length, status_url:"https://queue.fal.run/seg/status", response_url:"https://queue.fal.run/seg/result" });
   if(url.startsWith("/api/fill")) return J({ request_id:"fill-"+calls.length, status_url:"https://queue.fal.run/fill/status", response_url:"https://queue.fal.run/fill/result" });
-  if(url.startsWith("/api/render")) return J({ request_id:"vis-"+calls.length, status_url:"https://queue.fal.run/vis/status", response_url:"https://queue.fal.run/vis/result" });
+  if(url.startsWith("/api/render")){
+    const b = opts&&opts.body?JSON.parse(opts.body):{};
+    if(b.record) return J({ request_id:"rec-"+calls.length, status_url:"https://queue.fal.run/rec/status", response_url:"https://queue.fal.run/rec/result" });
+    return J({ request_id:"vis-"+calls.length, status_url:"https://queue.fal.run/vis/status", response_url:"https://queue.fal.run/vis/result" });
+  }
   return J({});
 };
+let compN = 0;
+w.compositeRecord = function(base,trans,mask,cb){ cb("data:image/jpeg;base64,COMP"+(++compN)); };
 w.imgDims = function(url, cb){ cb(100,100); };
 w.rleToMaskPng = function(){ return {url:"data:image/png;base64,MASK", pixels:530}; };
 w.maskOverlayPng = function(s,m,cb){ cb("data:image/jpeg;base64,OVL"); };
@@ -65,6 +73,30 @@ function kitchenScope(){ return {flooring:"LVP", cabinets:"Painted white", cabin
   d = w.rleToMaskPixels("50 10 20 10 90 5", 10, 10);             // non-monotonic → not pairs; sum 95≠100
   ok(d===null, "non-monotonic starts rejected cleanly");
 
+  // ---- compositor unit tests: raw pixel arrays, the honesty law ----
+  // 4x1 image: px0 outside mask, px1 feather band (a=128), px2-3 inside (a=255)
+  const W=4,H=1,N=W*H;
+  const base=new Uint8ClampedArray(N*4), trans=new Uint8ClampedArray(N*4), ma=new Uint8Array(N);
+  for(let i=0;i<N;i++){ base[i*4]=10;base[i*4+1]=20;base[i*4+2]=30;base[i*4+3]=255;
+                        trans[i*4]=200;trans[i*4+1]=100;trans[i*4+2]=50;trans[i*4+3]=255; }
+  ma[1]=128; ma[2]=255; ma[3]=255;
+  const comp=w.compositePixels(base,trans,ma,W,H);
+  // outside mask: EXACT base
+  ok(comp[0]===10&&comp[1]===20&&comp[2]===30&&comp[3]===255,"compositor: outside-mask pixel byte-identical to base");
+  // deep inside: EXACT transform
+  ok(comp[8]===200&&comp[9]===100&&comp[10]===50,"compositor: inside-mask pixel equals transform exactly");
+  ok(comp[12]===200&&comp[13]===100&&comp[14]===50,"compositor: second inside pixel equals transform exactly");
+  // feather band: a blend, strictly between
+  const b1=Math.round((20*127+100*128)/255), g1=Math.round((20*127+100*128)/255);
+  ok(comp[4]===Math.round((10*127+200*128)/255)&&comp[5]===b1&&comp[6]===Math.round((30*127+50*128)/255),
+     "compositor: feather band blends base+transform");
+  ok(comp[4]!==10&&comp[4]!==200,"compositor: feather pixel is neither endpoint (real blend)");
+  // invalid state: a compositor that alters one outside pixel must fail —
+  // flip one base byte outside the mask and the equality assertion above catches it
+  const badBase=base.slice(); badBase[0]=11;
+  const compBad=w.compositePixels(badBase,trans,ma,W,H);
+  ok(compBad[0]===11,"compositor sanity: outside pixel tracks its own base (test isn't vacuous)");
+
   // ---- locate normalization: 0-1000 → 0-1 ----
   const nb = w.normalizeLocateBoxes({floor:[231,748,998,998], cabinets:[625,305,748,748]});
   ok(Math.abs(nb.floor[0]-0.231)<0.001 && Math.abs(nb.floor[2]-0.998)<0.001, "0-1000 boxes normalized to 0-1");
@@ -85,14 +117,14 @@ function kitchenScope(){ return {flooring:"LVP", cabinets:"Painted white", cabin
   w.runRecordRender(); w.runRecordRender(); w.runRecordRender(); // triple-fire must dedupe
   await waitIdle(); await sleep(200);
 
-  const fills = calls.filter(c=>c.url.startsWith("/api/fill"));
+  const transforms = calls.filter(c=>c.url.startsWith("/api/render")&&c.body&&c.body.record);
   const segs  = calls.filter(c=>c.url.startsWith("/api/segment"));
   const locs  = calls.filter(c=>c.url.startsWith("/api/locate"));
   ok(locs.length===1, "locate once, got "+locs.length);
   ok(segs.length===5, "segment once per element, got "+segs.length);
-  ok(fills.length===5, "ONE fill per element per scope (was 15), got "+fills.length);
+  ok(transforms.length===5, "ONE kontext transform per element per scope (was 15 fills), got "+transforms.length);
   ok(w.cat.record && w.cat.record.state==="done", "shared record render done");
-  ok(w.cat.record.url && w.cat.record.url.indexOf("RECORD")>=0, "record url is masked-chain output");
+  ok(w.cat.record.url && w.cat.record.url.indexOf("COMP")>=0, "record url is the composited output");
   ok(!w.cat.record.notRendered.length, "nothing not-rendered when masks resolve");
   ok(!w.cat.record.errors || !w.cat.record.errors.length, "no element errors");
   ok(w.cat.options.every(o=>w.optRecordPic(o)===w.cat.record.url), "all 3 options resolve to the SAME record url");
@@ -101,9 +133,10 @@ function kitchenScope(){ return {flooring:"LVP", cabinets:"Painted white", cabin
   // segment payloads carried sane pixel boxes (normalized 0-1 → 0-100 px)
   const segBoxes = segs.map(s=>s.body.box);
   ok(segBoxes.every(b=>b.x_min>=0&&b.x_max<=100&&b.y_min>=0&&b.y_max<=100), "segment boxes in pixel bounds after 0-1000 normalization");
-  const prompts = fills.map(f=>f.body.prompt);
+  const prompts = transforms.map(f=>f.body.prompt);
   ok(prompts.some(p=>/floor/i.test(p)&&/vinyl/i.test(p)), "flooring prompt names LVP");
-  ok(prompts.every(p=>/only inside the masked region/i.test(p)), "every fill prompt is element-scoped");
+  ok(prompts.every(p=>/change only this/i.test(p)), "every transform prompt is element-scoped");
+  ok(transforms.every(t=>t.body.image && t.body.prompt && !t.body.mask), "transform payload carries image+prompt, no mask field");
 
   // per-option vision renders untouched
   w.cat.options.forEach((o,i)=>{ o.render={state:"done",url:"data:image/jpeg;base64,VISION"+i}; });
@@ -161,11 +194,12 @@ function kitchenScope(){ return {flooring:"LVP", cabinets:"Painted white", cabin
   // restore scope for cleanliness
   Object.assign(w.cat.scope, kitchenScope());
 
-  // ---- FILL CONTRACT: client payload + worker→fal upstream body ----
-  // client → /api/fill must carry `mask`, never `mask_image_url`
+  // ---- FILL CONTRACT (dormant path): client payload + worker→fal upstream body ----
+  // the record chain no longer calls /api/fill, but the dormant route stays —
+  // any fill call that DOES happen must carry `mask`, never `mask_image_url`
   const fillCalls = calls.filter(c=>c.url.startsWith("/api/fill")&&c.body);
-  ok(fillCalls.length>0 && fillCalls.every(c=>c.body.mask && !c.body.mask_image_url),
-     "client fill payloads carry mask, never mask_image_url ("+fillCalls.length+" checked)");
+  ok(fillCalls.every(c=>c.body.mask && !c.body.mask_image_url),
+     "any client fill payloads carry mask, never mask_image_url ("+fillCalls.length+" seen — dormant path)");
   // worker → fal must carry mask_url, never mask_image_url — test the REAL
   // worker source, not a mock of it
   const wsrc = fs.readFileSync("worker.js","utf8")
