@@ -262,6 +262,69 @@ function setupCat(){
      "deposit date field defaults to today");
   w.LS.role=null; w.LS.solo=null; w.LS.code=null;
 
+  // ============ PART 7: manual quote — single, range, clear, send log ============
+  w.setTrade("kitchen"); w.ensureCat();
+  w.cat.photos=[{kind:"wide",data:"data:image/jpeg;base64,SHELL"}];
+  Object.assign(w.cat.scope, kitchenScope());
+  w.cat.options.forEach(function(o){ o.est=null; o.manual=null; o.finalist=false; });
+  w.cat.manualLog=[]; w.cat.sends=[];
+  // 1. empty book + no manual → pending, as today
+  var e0 = w.estForSync(w.cat.options[0]);
+  ok(e0.pending===true, "empty book + no manual → Estimate pending");
+  // 2. manual single figure
+  w.catManualSet(0, "5000", "");
+  var o0 = w.cat.options[0];
+  ok(o0.manual && o0.manual.low===5000 && o0.manual.high===5000 && o0.manual.src==="manual" && o0.manual.by==="rep" && !!o0.manual.ts,
+     "manual single stamped rep-entered with timestamp");
+  ok(w.cat.manualLog.length===1 && w.cat.manualLog[0].action==="set", "set logged on the record");
+  var e1 = w.estForSync(o0);
+  ok(e1.pending===false && e1.total===5000 && e1.manual, "manual single leads the estimate");
+  ok(e1.lines.length>0 && e1.lines.every(function(L){return L.amt===undefined;}),
+     "payload audit: scope detail survives, zero per-line prices");
+  // customer + solo surfaces: grouped — lines + ONE figure
+  w.LS.role="customer"; w.LS.solo=true; w.LS.code="T1";
+  var custEst = w.estForView(o0);
+  ok(custEst.total===5000 && custEst.manual && custEst.manual.low===5000, "customer est carries the figure once");
+  ok(/\$5000/.test(w.estLinesCustomer(custEst)), "solo view shows the single figure as the total");
+  w.LS.role="rep"; w.LS.solo=null;
+  // manual is pricing only — the record render is untouched
+  w.cat.record={state:"done",url:"data:image/jpeg;base64,REC",notRendered:[],dbg:""};
+  var sv = w.cat.scopeV||0;
+  w.catManualSet(2, "9000", "");
+  ok(w.cat.record.state==="done" && (w.cat.scopeV||0)===sv, "manual quote never touches the record render");
+  // 3. manual range — customer sees "$X – $Y", total models from the HIGH end
+  w.catManualSet(1, "4000", "6500");
+  var e2 = w.estForSync(w.cat.options[1]);
+  ok(e2.manual.low===4000 && e2.manual.high===6500 && e2.total===6500, "range total models from the high end");
+  ok(/\$4000 – \$6500/.test(w.estLinesCustomer(e2)), "customer surface shows the range as a range");
+  ok(e2.manual.src==="manual" && !!e2.manual.ts, "range carries the rep-entered stamp");
+  // rep card shows both ends + stamp (est object the rep renderer consumes)
+  ok(w.estFor(w.cat.options[1]).manual.low===4000 && w.estFor(w.cat.options[1]).manual.high===6500,
+     "rep est carries both range ends");
+  // precedence: a later book load never silently overwrites the rep's number
+  var e3 = w.estForSync(w.cat.options[1]);
+  ok(e3.total===6500 && e3.manual, "manual stands on re-render — book cannot overwrite");
+  // 4. clear → back to pending (book empty), clear logged
+  w.catManualClear(0);
+  ok(w.cat.options[0].manual===null, "clear removes the manual entry");
+  ok(w.cat.manualLog.some(function(l){return l.action==="cleared"&&l.opt===1;}), "clear logged on the record");
+  ok(w.estForSync(w.cat.options[0]).pending===true, "clear returns to pending with empty book");
+  // 5. send log — a sent finalist carries the manual figure + stamp
+  w.catManualSet(0, "7000", "");
+  w.cat.options[0].finalist = true;
+  const optIdx7 = w.catSteps().findIndex(s=>s.kind==="options");
+  w.cur = optIdx7; w.finished = false;
+  w.LS.role="rep";
+  w.renderCatFlow(w.document.getElementById("flowCard"));
+  const sf = w.document.getElementById("sendFin");
+  ok(sf && !sf.disabled, "send finalists enabled with a finalist marked");
+  sf.click();
+  const lastSend = w.cat.sends[w.cat.sends.length-1];
+  ok(lastSend && lastSend.manual && lastSend.manual["1"] && lastSend.manual["1"].low===7000 &&
+     lastSend.manual["1"].high===7000 && lastSend.manual["1"].src==="manual" && !!lastSend.manual["1"].ts,
+     "send log carries the manual figure + stamp");
+  w.LS.role=null;
+
   // ============ generator untouched ============
   w.setTrade("generator");
   const catBefore = w.cat;

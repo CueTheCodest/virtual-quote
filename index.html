@@ -3000,6 +3000,15 @@ function estFor(opt){
   });
   var total = 0, allPriced = true;
   lines.forEach(function(L){ if(L.amt===null||L.amt===undefined){ if(L.src==="book") allPriced=false; } else total += L.amt; });
+  /* manual quote — the rep's own figure/range stands over book pricing
+     until cleared; it does not itemize: lines stay plain scope words and
+     the figure is the only number. A range models cash-back from the
+     HIGH end — the promise-safe end (Quse's default, flagged). */
+  var man = opt && opt.manual;
+  if(man){
+    return {lines:lines.map(function(L){ return {label:L.label, src:L.src}; }),
+            total:man.high, pending:false, priced:true, manual:man};
+  }
   return {lines:lines, total:total, pending:pending||!allPriced, priced:allPriced};
 }
 /* what may sync on the record: scope lines + ONE total — per-line amounts
@@ -3007,7 +3016,7 @@ function estFor(opt){
 function estForSync(opt){
   var e = estFor(opt);
   return {lines:(e.lines||[]).map(function(L){ return {label:L.label}; }),
-          total:e.total, pending:e.pending, priced:e.priced};
+          total:e.total, pending:e.pending, priced:e.priced, manual:e.manual||null};
 }
 /* each option is a different LEVEL of the same scope — the pick lists are
    tiered: option tier picks the nth material grade where the item offers
@@ -3025,6 +3034,30 @@ function catScopeForOption(tier){
    never line prices */
 function estForView(opt){
   return isCustomerView() ? ((opt&&opt.est)||estFor(opt)) : estFor(opt);
+}
+/* manual quote entry — rep-side per option. The figure is stamped on the
+   record as rep-entered (source: manual + timestamp); every set/clear is
+   logged so the record always knows where its number came from. A manual
+   entry is pricing only — it never touches scope, renders, or masks, so
+   it does NOT invalidate the record render. It stands until cleared or
+   replaced — a later price-book load never silently overwrites it. */
+function catManualSet(i, lo, hi){
+  var c = ensureCat(); var opt = c.options[i]; if(!opt) return;
+  lo = parseFloat(lo); hi = parseFloat(hi);
+  if(!(lo>0)) return;
+  if(!(hi>0)) hi = lo;                 /* single figure — not a range */
+  opt.manual = {low:lo, high:hi, src:"manual", by:"rep", ts:Date.now()};
+  opt.est = null;                      /* recompute — manual now leads */
+  c.manualLog = c.manualLog||[];
+  c.manualLog.push({opt:opt.id, action:"set", low:lo, high:hi, ts:opt.manual.ts});
+  queueState(); renderCatFlow(document.getElementById("flowCard")); renderSummary();
+}
+function catManualClear(i){
+  var c = ensureCat(); var opt = c.options[i]; if(!opt || !opt.manual) return;
+  c.manualLog = c.manualLog||[];
+  c.manualLog.push({opt:opt.id, action:"cleared", low:opt.manual.low, high:opt.manual.high, ts:Date.now()});
+  opt.manual = null; opt.est = null;   /* back to book pricing — or pending */
+  queueState(); renderCatFlow(document.getElementById("flowCard")); renderSummary();
 }
 /* cash-back timeline — plan constant rep-side; pending while rate unset */
 function cashBackFor(total){
@@ -4041,11 +4074,17 @@ function renderCatOptions(card, s){
     var layoutTag = opt.layoutChange ? '<span class="cat-tag">Layout change — artist\'s view</span>' : "";
     var estHTML = isCustomerView()
       ? estLinesCustomer(est)
-      : (est.pending ? '<div class="est-line"><span><b>Estimate pending</b> — price book not fully loaded</span></div>' : "")+
+      : (est.manual
+        ? (est.lines.length? est.lines.map(function(L){
+            return '<div class="est-line"><span>'+escH(L.label)+'</span></div>'; }).join("") : "")+
+          '<div class="est-total"><span>Total'+(est.manual.low!==est.manual.high?' — range':'')+'</span><span class="amt">'+
+            (est.manual.low!==est.manual.high?'$'+est.manual.low+' – $'+est.manual.high:'$'+est.manual.low)+'</span></div>'+
+          '<div class="cat-sub">Manual quote — rep-entered '+new Date(est.manual.ts).toLocaleDateString()+'</div>'
+        : (est.pending ? '<div class="est-line"><span><b>Estimate pending</b> — price book not fully loaded</span></div>' : "")+
         est.lines.map(function(L){
           return '<div class="est-line"><span>'+escH(L.label)+'</span><span class="amt">'+(L.amt===null||L.amt===undefined?"—":"$"+L.amt)+'</span></div>';
         }).join("")+
-        (est.pending ? "" : '<div class="est-total"><span>Total</span><span class="amt">$'+est.total+'</span></div>');
+        (est.pending ? "" : '<div class="est-total"><span>Total</span><span class="amt">$'+est.total+'</span></div>'));
     var cb = cashBackFor(est.pending?null:est.total);
     var subLines = catScopeVisible().filter(function(it){return it.sub && c.scope[it.id];})
       .map(function(it){return "Plumbing rough-in — "+it.label+": "+c.scope[it.id];});
@@ -4058,6 +4097,17 @@ function renderCatOptions(card, s){
         (c.record&&c.record.state==="done"&&c.record.url?' <img src="'+c.record.url+'" style="width:52px;height:52px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-left:6px">':"")+'</div>'+"":"")+
       (subLines.length?'<div class="cat-sub"><b>Under the surface:</b> '+subLines.map(escH).join(" · ")+''+
         ' <button class="btn" data-sub="'+i+'" style="padding:4px 10px;font-size:12px">Spec view</button></div>':'')+
+      /* manual quote — the rep's own figure or range; stands until cleared,
+         never itemized, stamped on the record as rep-entered */
+      (!isCustomerView()?'<div class="cat-sub" style="margin-top:8px"><b>Manual quote</b> — type a figure, or a low/high range'+
+        ' <span class="src">(empty book? the rep\'s hand is not blocked)</span><br>'+
+        '<div class="ziprow" style="margin-top:6px">'+
+        '<input data-man-single="'+i+'" type="text" inputmode="decimal" placeholder="Figure $" value="'+(opt.manual&&opt.manual.low===opt.manual.high?opt.manual.low:"")+'" style="text-align:left;font-size:13px;max-width:120px">'+
+        '<input data-man-lo="'+i+'" type="text" inputmode="decimal" placeholder="Low $" value="'+(opt.manual&&opt.manual.low!==opt.manual.high?opt.manual.low:"")+'" style="text-align:left;font-size:13px;max-width:100px">'+
+        '<input data-man-hi="'+i+'" type="text" inputmode="decimal" placeholder="High $" value="'+(opt.manual&&opt.manual.low!==opt.manual.high?opt.manual.high:"")+'" style="text-align:left;font-size:13px;max-width:100px">'+
+        '<button class="btn" data-man-set="'+i+'" style="padding:4px 10px;font-size:12px">Set</button>'+
+        (opt.manual?'<button class="btn" data-man-clear="'+i+'" style="padding:4px 10px;font-size:12px">Clear</button>':"")+
+        '</div></div>':"")+
       (!isCustomerView()?'<div class="qnav" style="margin-top:10px"><button class="btn'+(opt.finalist?" primary":"")+'" data-fin="'+i+'">'+(opt.finalist?"✓ Finalist":"Mark finalist")+'</button></div>':"")+
       '</div>';
   });
@@ -4079,6 +4129,20 @@ function renderCatOptions(card, s){
       queueState(); renderCatFlow(card); renderSummary(); buzz(10);
     });
   });
+  /* manual quote controls — rep-side only */
+  card.querySelectorAll("[data-man-set]").forEach(function(b){
+    b.addEventListener("click", function(){
+      var i=+b.dataset.manSet;
+      var lo = card.querySelector("[data-man-lo='"+i+"']").value;
+      var hi = card.querySelector("[data-man-hi='"+i+"']").value;
+      var sgl = card.querySelector("[data-man-single='"+i+"']").value;
+      if(lo||hi){ if(lo&&hi) catManualSet(i, lo, hi); }
+      else if(sgl) catManualSet(i, sgl, sgl);
+    });
+  });
+  card.querySelectorAll("[data-man-clear]").forEach(function(b){
+    b.addEventListener("click", function(){ catManualClear(+b.dataset.manClear); });
+  });
   card.querySelectorAll("[data-sub]").forEach(function(b){
     b.addEventListener("click", function(){
       var i=+b.dataset.sub; var opt=c.options[i];
@@ -4091,7 +4155,11 @@ function renderCatOptions(card, s){
   if(sendBtn) sendBtn.addEventListener("click", function(){
     var fins = c.options.filter(function(o){return o.finalist;}).map(function(o){return o.id;});
     if(!fins.length) return;
-    c.sends.push({options:fins.slice(), ts:Date.now()});
+    /* the send log carries each finalist's manual figure + stamp when the
+       rep quoted by hand — the record always knows the number's source */
+    var mans = {};
+    c.options.forEach(function(o){ if(o.finalist && o.manual) mans[o.id]={low:o.manual.low, high:o.manual.high, src:o.manual.src, by:o.manual.by, ts:o.manual.ts}; });
+    c.sends.push({options:fins.slice(), ts:Date.now(), manual:Object.keys(mans).length?mans:null});
     /* the program gate: a quote on file is what "quote issued" means —
        approval stays disabled until this exists */
     var pg = c.program || (c.program={state:"none",history:[]});
@@ -4127,7 +4195,9 @@ function renderCatFinish(card){
       : r.state==="failed" ? opt.name+(r.submitError?" — render couldn't be sent; the scope and estimate still stand":" — render didn't come through; the scope and estimate still stand")
       : opt.name+" — render not started";
     var est = estForView(opt);
-    var estLine = est.pending ? "Estimate pending — price book not fully loaded" : "Total $"+est.total;
+    var estLine = est.pending ? "Estimate pending — price book not fully loaded"
+      : (est.manual && est.manual.low!==est.manual.high) ? "Total $"+est.manual.low+" – $"+est.manual.high
+      : "Total $"+est.total;
     box += '<div class="cat-opt'+(opt.finalist?" finalist":"")+'">'+
       '<div class="cat-shell">'+(img?'<img src="'+img+'" alt="'+opt.name+'">':'<div style="padding:30px;text-align:center;color:var(--muted)">No room photo yet</div>')+
       '<div class="cat-tag">'+escH(tag)+'</div></div>'+
@@ -4509,7 +4579,11 @@ function estLinesCustomer(est){
   var rows = (est.lines||[]).map(function(L){
     return '<div class="est-line"><span>'+escH(L.label)+'</span></div>';
   }).join("");
-  return rows + '<div class="est-total"><span>Total</span><span class="amt">$'+est.total+'</span></div>';
+  /* grouped-prices law: ONE figure — the manual single, or the range
+     shown as a range; never per-line prices */
+  var tot = (est.manual && est.manual.low!==est.manual.high)
+    ? "$"+est.manual.low+" – $"+est.manual.high : "$"+est.total;
+  return rows + '<div class="est-total"><span>Total</span><span class="amt">'+tot+'</span></div>';
 }
 /* the solo assembly screen — record render on their shell, parts with
    bounded picks, deposit gate, envelope framing, grouped totals */
