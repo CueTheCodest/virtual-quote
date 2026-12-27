@@ -128,6 +128,7 @@ function kitchenScope(){ return {flooring:"LVP", cabinets:"Painted white", cabin
   ok(w.cat.record && w.cat.record.state==="done", "shared record render done");
   ok(w.cat.record.url && w.cat.record.url.indexOf("COMP")>=0, "record url is the composited output");
   ok(!w.cat.record.notRendered.length, "nothing not-rendered when masks resolve");
+  ok(!w.cat.floorAssist, "healthy floor region: no assist offer, no stamp");
   ok(!w.cat.record.errors || !w.cat.record.errors.length, "no element errors");
   ok(w.cat.options.every(o=>w.optRecordPic(o)===w.cat.record.url), "all 3 options resolve to the SAME record url");
   ok(Object.keys(w.cat.masks||{}).length===5, "5 masks stored on record");
@@ -231,6 +232,57 @@ function kitchenScope(){ return {flooring:"LVP", cabinets:"Painted white", cabin
   ok(!!upstream, "worker /api/fill reached the fal upstream");
   ok(upstream && upstream.mask_url==="data:image/png;base64,BBB" && !upstream.mask_image_url && upstream.image_url && upstream.prompt,
      "worker→fal body has mask_url (no mask_image_url): "+JSON.stringify(upstream&&Object.keys(upstream)));
+
+  // ---- FLOORING PLANE ASSIST: offered only after the small-box failure ----
+  w.setTrade("kitchen"); w.ensureCat();
+  w.cat.photos=[{kind:"wide",data:"data:image/jpeg;base64,SHELL2"}];
+  Object.assign(w.cat.scope, kitchenScope());
+  w.cat.record={state:"idle",url:null,notRendered:[],dbg:"",errors:[]};
+  w.cat.masks={}; w.cat.xforms={}; w.cat.locate=null; w.cat.floorAssist=null;
+  // thin floor strip on an otherwise healthy photo — wide but ~2px tall
+  // on the 100px mock → the honest path fails "box-too-small"
+  const THIN = Object.assign({}, LOCALE_BOXES, {floor:[200,850,900,870]});
+  const oldFetchA = w.fetch;
+  w.fetch = function(url,opts){
+    if(String(url).startsWith("/api/locate")) return Promise.resolve({ok:true,json:()=>Promise.resolve({output:JSON.stringify({boxes:THIN})})});
+    return oldFetchA(url,opts);
+  };
+  w.runRecordRender();
+  await waitIdle(); await sleep(250);
+  ok(w.cat.floorAssist && w.cat.floorAssist.status==="offered", "small-box flooring failure earns the offer");
+  ok(w.cat.record.notRendered.indexOf("flooring")>=0, "flooring reported not rendered");
+  ok(/too small/.test((w.cat.record.errors||[]).join(" ")), "plain-words reason on the record: "+(w.cat.record.errors||[]).join(" "));
+  // the offer is rep-side only — the customer finish card carries nothing
+  w.finished=true; w.cur=0; w.LS.role="customer";
+  w.renderCatFlow(w.document.getElementById("flowCard"));
+  ok(!/plane assist/i.test(w.document.getElementById("flowCard").innerHTML), "customer surface: no offer, no stamp wording");
+  w.LS.role="rep";
+  w.renderCatFlow(w.document.getElementById("flowCard"));
+  ok(/Use plane assist/.test(w.document.getElementById("flowCard").innerHTML), "rep finish card shows the offer after the failure");
+  // decline — the record stays exactly as the failure left it
+  w.catFloorAssistDecline();
+  ok(w.cat.floorAssist.status==="declined", "decline recorded on the record");
+  ok(!w.cat.record.assist, "decline stamps nothing");
+  ok(w.cat.record.notRendered.indexOf("flooring")>=0, "declined record still reports flooring not rendered");
+  w.renderCatFlow(w.document.getElementById("flowCard"));
+  ok(!/Use plane assist/.test(w.document.getElementById("flowCard").innerHTML), "declined offer hidden");
+  // accept on a fresh failure — assisted mask, flooring renders, stamp rides
+  w.cat.floorAssist=null; w.cat.masks={}; w.cat.locate=null;
+  w.cat.record={state:"idle",url:null,notRendered:[],dbg:"",errors:[]};
+  w.runRecordRender();
+  await waitIdle(); await sleep(250);
+  ok(w.cat.floorAssist && w.cat.floorAssist.status==="offered", "re-offered on the fresh failure");
+  w.catFloorAssistAccept();
+  await waitIdle(); await sleep(300);
+  ok(w.cat.masks.flooring && w.cat.masks.flooring.assist===true, "assisted flooring mask built");
+  ok(w.cat.record.notRendered.indexOf("flooring")<0, "flooring rendered under plane assist");
+  ok(w.cat.record.assist && w.cat.record.assist.flooring==="plane", "stamp rides the record permanently");
+  ok(w.cat.record.state==="done", "record completes with the assist: "+w.cat.record.dbg);
+  w.renderCatFlow(w.document.getElementById("flowCard"));
+  ok(/plane assist \(offered after locate failure, accepted by rep\)/.test(w.document.getElementById("flowCard").innerHTML),
+     "rep sees the stamp note on the finish card");
+  w.LS.role=null; w.finished=false;
+  w.fetch = oldFetchA;
 
   // ---- generator untouched ----
   w.setTrade("generator");

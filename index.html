@@ -3456,7 +3456,28 @@ function ensureStepMask(step, shell, cb){
       if(!w){ fail("no-dims","could not read shell image size"); return; }
       var px = {x_min:Math.max(0,Math.round(box[0]*w)), y_min:Math.max(0,Math.round(box[1]*h)),
                 x_max:Math.min(w,Math.round(box[2]*w)), y_max:Math.min(h,Math.round(box[3]*h))};
-      if(px.x_max-px.x_min<8 || px.y_max-px.y_min<8){ fail("box-too-small","located region too small to mask",{box:px}); return; }
+      function tooSmall(b){ return b.x_max-b.x_min<8 || b.y_max-b.y_min<8; }
+      /* plane assist — ONLY on a rep-accepted offer after the honest path
+         already failed small-box. Geometry law: the mask extends DOWNWARD
+         from the located box to the bottom edge of the frame, never above
+         the located top edge, and stays laterally inside the located
+         region (which sits within the floor region below the cabinet
+         base line) — it can never paint up into the cabinets. */
+      var assist = false;
+      if(tooSmall(px) && step.id==="flooring" && c.floorAssist && c.floorAssist.status==="accepted"){
+        px = {x_min:Math.max(0,Math.round(box[0]*w)), y_min:Math.max(0,Math.round(box[1]*h)),
+              x_max:Math.min(w,Math.round(box[2]*w)), y_max:h};
+        assist = !tooSmall(px);
+      }
+      if(tooSmall(px)){
+        /* the honest failure is what earns the offer — rep-side only,
+           flooring only, and never twice for the same failure */
+        if(step.id==="flooring" && !(c.floorAssist && (c.floorAssist.status==="accepted"||c.floorAssist.status==="declined"))){
+          c.floorAssist = {status:"offered", box:px, ts:Date.now()};
+          queueState();
+        }
+        fail("box-too-small","located region too small to mask",{box:px}); return;
+      }
       recSubmit("/api/segment", {image:shell, box:px}).then(function(j){
         if(!j || !j.request_id){ fail("segment-failed","segment submit returned no request_id"); return; }
         queuePoll(j, function(err, res){
@@ -3469,7 +3490,9 @@ function ensureStepMask(step, shell, cb){
             if(!mm && !perr) perr = "mask decoded to zero pixels";
           } else if(!perr) perr = "segment poll failed";
           if(mm){
-            c.masks[step.id] = {status:"ok", data:mm.url, box:px, pixels:mm.pixels};
+            c.masks[step.id] = {status:"ok", data:mm.url, box:px, pixels:mm.pixels, assist:assist||undefined};
+            /* a healthy floor mask retires a stale offer */
+            if(step.id==="flooring" && c.floorAssist && c.floorAssist.status==="offered") delete c.floorAssist;
             queueState(); done(mm.url, null);
           } else {
             fail("mask-unusable", perr||"mask unusable", {box:px});
@@ -3591,6 +3614,12 @@ function runRecordRender(){
         rec.state="done"; rec.dbg="record assembled — "+items.length+" element"+(items.length===1?"":"s")+" composited"+(notR.length?", "+notR.length+" not rendered":"");
       }
       rec.url = outUrl || rec.url || shell;
+      /* plane-assist stamp — a code on the record, rep-side wording only;
+         the customer surface never renders it */
+      var liveMasks = (ensureCat().masks)||{};
+      if(liveMasks.flooring && liveMasks.flooring.assist){
+        rec.assist = rec.assist||{}; rec.assist.flooring="plane";
+      } else if(rec.assist) delete rec.assist.flooring;
       delete rec.__scoped;
       queueState(); renderFlow(); renderDiagram();
     });
@@ -3613,6 +3642,24 @@ function optRecordPic(opt){
 function optVisionPic(opt){
   var r = opt && opt.render;
   return (r && r.state==="done" && r.url) ? r.url : null;
+}
+/* flooring plane assist — the offer exists only after the honest path
+   failed small-box; accepting re-runs the record with the assisted mask,
+   declining leaves the failure exactly as it was */
+function catFloorAssistAccept(){
+  var c = ensureCat(); var fa = c.floorAssist;
+  if(!fa || fa.status!=="offered") return;
+  fa.status="accepted"; fa.ts=Date.now();
+  c.masks = c.masks||{}; delete c.masks.flooring;   /* re-segment flooring only — every other mask and transform stays cached */
+  var rec = c.record;
+  if(rec && rec.state!=="queued"){ rec.state="idle"; rec.url=null; rec.notRendered=[]; rec.errors=[]; rec.dbg=""; }
+  markSessionEdit(); queueState(); runRecordRender();
+  renderCatFlow(document.getElementById("flowCard")); renderSummary();
+}
+function catFloorAssistDecline(){
+  var c = ensureCat();
+  if(c.floorAssist && c.floorAssist.status==="offered"){ c.floorAssist.status="declined"; c.floorAssist.ts=Date.now(); }
+  queueState(); renderCatFlow(document.getElementById("flowCard")); renderSummary();
 }
 /* ---- catalog flow rendering ---- */
 function catHead(s, extra){
@@ -3707,6 +3754,11 @@ function catStorePhoto(sh, dataUrl){
     /* a new close-up changes what locate can see — re-segment the fixture
        masks; cached element transforms are untouched */
     if(sh.kind==="closeup"){ var cc=ensureCat(); cc.locate=null; cc.masks={}; }
+    /* a new WIDE shot is a new shell — locate, masks, transforms and any
+       plane-assist state all belonged to the old photo */
+    if(sh.kind==="wide"){
+      var cw=ensureCat(); cw.locate=null; cw.masks={}; cw.xforms={}; cw.floorAssist=null;
+    }
     catPendingShot = null;
     catInvalidateOptions();
     queueState(); renderCatFlow(document.getElementById("flowCard")); renderDiagram(); renderSummary();
@@ -3716,6 +3768,9 @@ function catStorePhoto(sh, dataUrl){
     /* decode failed — keep the original file bytes rather than lose the photo */
     ensureCat().photos.push({kind:sh.kind, label:sh.label, data:dataUrl});
     if(sh.kind==="closeup"){ var cc2=ensureCat(); cc2.locate=null; cc2.masks={}; }
+    if(sh.kind==="wide"){
+      var cw2=ensureCat(); cw2.locate=null; cw2.masks={}; cw2.xforms={}; cw2.floorAssist=null;
+    }
     catPendingShot = null;
     catInvalidateOptions();
     queueState(); renderCatFlow(document.getElementById("flowCard")); renderDiagram(); renderSummary();
@@ -4085,6 +4140,17 @@ function renderCatFinish(card){
     box += '<div class="cat-sub" style="margin-top:14px"><b>Record render</b> — the masked-edit picture the quote stands on (shared by all three options):<br>'+recStatusText(c.record)+'</div>';
     if(c.record&&c.record.errors&&c.record.errors.length)
       box += '<div class="cat-sub" style="margin-top:4px">Element errors:<br>'+c.record.errors.map(escH).join("<br>")+'</div>';
+    /* plane-assist offer — rep-side only, only after the honest path
+       failed flooring small-box; the rep chooses, never the app */
+    if(c.floorAssist && c.floorAssist.status==="offered" && c.record && (c.record.notRendered||[]).indexOf("flooring")>=0){
+      box += '<div class="cat-sub" style="margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px">'+
+        '<b>Flooring couldn\'t be located well enough in this photo.</b> Use plane assist? It extends the flooring region downward from the located area to the bottom of the photo — never up into the cabinets.<br>'+
+        '<div class="qnav" style="margin-top:8px"><button class="btn" id="assistUse">Use plane assist</button>'+
+        '<button class="btn" id="assistRetake">Retake photo instead</button></div></div>';
+    }
+    /* the stamp rides the record — rep-side render note, never customer wording */
+    if(c.record && c.record.assist && c.record.assist.flooring==="plane")
+      box += '<div class="cat-sub" style="margin-top:6px"><b>Render note:</b> Flooring rendered with plane assist (offered after locate failure, accepted by rep)</div>';
     if(c.record&&c.record.state==="done"&&c.record.url)
       box += '<div class="cat-render" style="max-width:300px"><img src="'+c.record.url+'" alt="Record render"><div class="cat-tag">Record render</div></div>';
     box += '<div id="maskBox"></div>';
@@ -4126,6 +4192,11 @@ function renderCatFinish(card){
       });
     }
   }
+  /* plane-assist offer handlers — rep-side only, this whole block is */
+  var au = document.getElementById("assistUse");
+  if(au) au.addEventListener("click", catFloorAssistAccept);
+  var ar = document.getElementById("assistRetake");
+  if(ar) ar.addEventListener("click", catFloorAssistDecline);
   /* wire the admin handlers onto the painted elements */
   if(!isCustomerView()) wireSoloAdmin(card, cat||ensureCat());
   /* rep landing here cold still gets the record chain fired */
