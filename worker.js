@@ -20,6 +20,89 @@ function sessionStub(env, code) {
   return env.SESSIONS.get(env.SESSIONS.idFromName(code));
 }
 
+/* Invalid-state law: the stored room record is the source of truth. A
+   state write may advance the build, but it may not arrive empty or roll
+   the record backward (finished flag, photos, answers, catalog scope)
+   unless the client marks it as a deliberate in-session edit. */
+function countValue(v) {
+  if (v === undefined || v === null || v === "") return 0;
+  if (Array.isArray(v)) return v.length ? 1 : 0;
+  if (typeof v === "object") return Object.keys(v).length ? 1 : 0;
+  return 1;
+}
+
+function countMap(o) {
+  if (!o || typeof o !== "object") return 0;
+  let n = 0;
+  for (const k in o) {
+    if (Object.prototype.hasOwnProperty.call(o, k) && countValue(o[k]) > 0) n++;
+  }
+  return n;
+}
+
+function photoCount(st) {
+  let n = 0;
+  const top = st.photos;
+  if (top && typeof top === "object") {
+    for (const k in top) {
+      if (Object.prototype.hasOwnProperty.call(top, k) && Array.isArray(top[k])) n += top[k].length;
+    }
+  }
+  const cp = st.cat && st.cat.photos;
+  if (Array.isArray(cp)) n += cp.length;
+  return n;
+}
+
+function catScore(cat) {
+  if (!cat || typeof cat !== "object") return 0;
+  let n = 0;
+  if (Array.isArray(cat.photos)) n += cat.photos.length;
+  n += countMap(cat.scope) + countMap(cat.skipped);
+  if (Array.isArray(cat.custItems)) n += cat.custItems.length;
+  if (Array.isArray(cat.sends)) n += cat.sends.length;
+  if (cat.compQuote) n += 2;
+  if (cat.inspire) n += 1;
+  if (Array.isArray(cat.options)) {
+    cat.options.forEach((o) => {
+      if (o && o.est) n += 2;
+      if (o && o.finalist) n += 1;
+      if (o && o.layoutChange) n += 1;
+      if (o && o.render && o.render.state && o.render.state !== "idle") n += 1;
+    });
+  }
+  if (cat.record) n += 2;
+  if (cat.masks) n += 1;
+  if (cat.xforms) n += 1;
+  if (cat.locate) n += 1;
+  if (cat.solo || cat.deposit || cat.program || cat.envelope) n += 1;
+  return n;
+}
+
+function stateProfile(st) {
+  st = st || {};
+  const answers = countMap(st.A) + countMap(st.hard);
+  const skipped = countMap(st.skipped);
+  const photos = photoCount(st);
+  const meas = st.meas ? 2 : 0;
+  const cat = catScore(st.cat);
+  const cur = parseInt(st.cur, 10) || 0;
+  const finished = !!st.finished;
+  const content = answers + skipped + photos * 4 + meas + cat;
+  return { content, cur, finished, photos, empty: content === 0 && cur === 0 && !finished };
+}
+
+function isRegressiveState(incoming, existing) {
+  const ip = stateProfile(incoming);
+  const ep = stateProfile(existing);
+  if (ep.empty) return false;
+  if (ip.empty) return true;
+  if (ip.content < ep.content) return true;
+  if (ip.photos < ep.photos) return true;
+  if (ep.finished && !ip.finished && ip.content <= ep.content) return true;
+  if (ip.cur < ep.cur && ip.content <= ep.content && !ip.finished) return true;
+  return false;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -276,6 +359,15 @@ export class BuildSession {
       return;
     }
     if (msg.type !== "state" || !msg.state) return;
+
+    await this.loadState();
+    if (this.state && isRegressiveState(msg.state, this.state) && msg.allowRegression !== true) {
+      const exists = !!(await this.ctx.storage.get("code"));
+      try {
+        ws.send(JSON.stringify({ type: "hello", state: this.state, exists, rejected: true }));
+      } catch {}
+      return;
+    }
 
     this.state = msg.state;
     this.stateLoaded = true;

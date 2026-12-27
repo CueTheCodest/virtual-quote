@@ -1061,6 +1061,7 @@ function tapAppliance(id){
   if(i<0){ arr.push(id); setOut(false); unshed(id); }
   else if(shedActive && !isShed){ A.shedIds = shed.concat([id]); }
   else { arr.splice(i,1); unshed(id); setOut(true); }
+  markSessionEdit();
   renderFlowSoft();
 }
 function loadPanelHTML(){
@@ -1744,7 +1745,7 @@ function renderGapCard(gaps){
 /* ================= question flow ================= */
 function gotoStep(id){
   var list = steps();
-  for(var i=0;i<list.length;i++) if(list[i].id===id){ cur = i; finished = false; renderFlow(); renderDiagram(); renderSummary(); document.getElementById("flowCard").scrollIntoView({behavior:"smooth", block:"nearest"}); return; }
+  for(var i=0;i<list.length;i++) if(list[i].id===id){ markSessionEdit(); cur = i; finished = false; renderFlow(); renderDiagram(); renderSummary(); document.getElementById("flowCard").scrollIntoView({behavior:"smooth", block:"nearest"}); return; }
 }
 function partName(p){ return p===0 ? "Getting started" : p===1 ? "Part 1 · The AC" : p===2 ? "Part 2 · The load" : p===3 ? "Part 3 · The build" : "Part 4 · The hard questions"; }
 /* ZIP → branch, matched on the 3-digit prefix: Houston/Gulf Coast TX →
@@ -1782,7 +1783,7 @@ function renderFlow(){
       '<div class="qnav"><button class="btn" id="qBack" '+(cur===0?"disabled":"")+'>← Back</button><span class="spacer"></span>'+
       '<button class="btn primary" id="qNext" '+(answered(s.id)?"":"disabled")+'>'+(cur===list.length-1 ? "Finish →" : "Next →")+'</button></div>';
     var par = card.querySelector("#assistRow"); if(par){ par.innerHTML = assistRowHTML(s); wireAssist(card, s); }
-    card.querySelector("#qBack").addEventListener("click", function(){ if(cur>0){ cur--; renderFlow(); } });
+    card.querySelector("#qBack").addEventListener("click", function(){ if(cur>0){ markSessionEdit(); cur--; renderFlow(); } });
     card.querySelector("#qNext").addEventListener("click", function(){ if(!answered(s.id)) return; advance(); });
     return;
   }
@@ -1812,7 +1813,7 @@ function renderFlow(){
   buildQuestionBody(s, card.querySelector("#qBody"));
   var why = card.querySelector("#whyBox");
   if(answered(s.id) && WHY[s.piece]){ why.innerHTML = "<b>Why it matters:</b> "+WHY[s.piece]; why.classList.add("show"); }
-  card.querySelector("#qBack").addEventListener("click", function(){ if(cur>0){ cur--; renderFlow(); } });
+  card.querySelector("#qBack").addEventListener("click", function(){ if(cur>0){ markSessionEdit(); cur--; renderFlow(); } });
   card.querySelector("#qNext").addEventListener("click", function(){ advance(); });
   var qsk = card.querySelector("#qSkip");
   if(qsk) qsk.addEventListener("click", function(){ skipped[s.id] = true; advance(); });
@@ -1833,6 +1834,7 @@ function advance(){
 }
 function afterAnswer(s){
   delete skipped[s.id];   // answering a skipped question clears it from the gaps
+  markSessionEdit();
   queueState();
   renderDiagram(); renderSummary();
   var why = document.getElementById("whyBox");
@@ -1862,7 +1864,7 @@ function segHTML(label, values, current){
 }
 function wireSeg(wrap, fn){
   wrap.querySelectorAll("button").forEach(function(btn){
-    btn.addEventListener("click", function(){ fn(btn.dataset.v); });
+    btn.addEventListener("click", function(){ markSessionEdit(); fn(btn.dataset.v); });
   });
 }
 
@@ -2483,7 +2485,7 @@ function renderFinish(card){
       '<p class="note" id="copyNote" style="display:none"></p>';
   }
   card.innerHTML = html;
-  card.querySelector("#fBack").addEventListener("click", function(){ finished = false; cur = steps().length-1; renderFlow(); });
+  card.querySelector("#fBack").addEventListener("click", function(){ markSessionEdit(); finished = false; cur = steps().length-1; renderFlow(); });
   var fv = card.querySelector("#fVirtual");
   if(fv) fv.addEventListener("click", switchToVirtual);
   var fh = card.querySelector("#fInHome");
@@ -2624,6 +2626,7 @@ function paintMode(){
   document.getElementById("modeNote").innerHTML = modeNoteHTML(mode);
 }
 function setMode(m){
+  markSessionEdit();
   mode = m; finished = false;
   paintMode();
   /* land on the first unanswered question in this mode's path */
@@ -2743,6 +2746,7 @@ function catSteps(){
    without the other. Queued renders finish; finished/failed/idle restart. */
 function catInvalidateOptions(){
   var c = cat; if(!c || !c.options) return;
+  markSessionEdit();
   c.scopeV = (c.scopeV||0)+1;   /* every render stamps the scope version it was submitted under */
   c.options.forEach(function(o){
     o.est = null;
@@ -3412,13 +3416,13 @@ function renderCatZip(card, s){
   zin.addEventListener("input", function(){ var v=zin.value.trim(); if(v)A.zip=v; else delete A.zip; queueState(); renderSummary(); zn_(); });
   zin.addEventListener("keydown", function(e){ if(e.key==="Enter"&&A.zip) catNext(); });
   box.querySelector("#zipSave").addEventListener("click", function(){ if(A.zip) catNext(); else zin.focus(); });
-  card.querySelector("#qBack").addEventListener("click", function(){ if(cur>0){cur--;renderCatFlow(card);} });
+  card.querySelector("#qBack").addEventListener("click", function(){ if(cur>0){ markSessionEdit(); cur--; renderCatFlow(card); } });
   card.querySelector("#qNext").addEventListener("click", function(){ if(A.zip) catNext(); });
   card.querySelector("#qNext").disabled = !A.zip;
   zn_();
 }
 function catNext(){ if(cur>=catSteps().length-1){ finished=true; renderCatFlow(document.getElementById("flowCard")); renderSummary(); document.getElementById("flowCard").scrollIntoView({behavior:"smooth",block:"nearest"}); } else { cur++; renderCatFlow(document.getElementById("flowCard")); } renderDiagram(); }
-function catBack(card){ if(cur>0){ cur--; renderCatFlow(card); } }
+function catBack(card){ if(cur>0){ markSessionEdit(); cur--; renderCatFlow(card); } }
 function renderCatPhotos(card, s){
   var c = ensureCat();
   var shots = CAT_SHOTS[trade]||[];
@@ -3813,7 +3817,7 @@ function renderCatFinish(card){
     '<p class="qhelp">Photo, scope, three options with renders and itemized estimates — one record. The summary carries what the customer keeps; the rep sends the finalists from the options step.</p>'+
     '<div id="qBody">'+box+'</div>'+
     '<div class="qnav"><button class="btn" id="qBack">← Back to options</button><span class="spacer"></span><button class="btn primary" id="fSheet">Open the build summary</button></div>';
-  card.querySelector("#qBack").addEventListener("click", function(){ finished=false; cur=catSteps().length-1; renderCatFlow(card); });
+  card.querySelector("#qBack").addEventListener("click", function(){ markSessionEdit(); finished=false; cur=catSteps().length-1; renderCatFlow(card); });
   card.querySelector("#fSheet").addEventListener("click", openSheet);
   /* mask overlays — rep inspects exactly what the record render touched */
   var mb = document.getElementById("maskBox");
@@ -4306,7 +4310,8 @@ function wireSoloAdmin(card, c){
    Worker + Durable Object. The solo experience is untouched: without a
    session code in the URL and without pressing "Start a live session",
    nothing in this block ever runs. */
-var LS = {ws:null, code:null, role:null, applying:false, timer:null, myId:"", left:false, pendingCode:null, gotSnapshot:false};
+var LS = {ws:null, code:null, role:null, applying:false, timer:null, myId:"", left:false, pendingCode:null, gotSnapshot:false,
+  serverSig:null, serverSigCode:null, lastSentSig:null, adoptLocal:false, pendingAllowRegression:false};
 (function(){
   var m = location.pathname.match(/\/session\/([A-Za-z0-9]{4,12})/i) || location.search.match(/[?&]s=([A-Za-z0-9]{4,12})/i);
   var sm = location.search.match(/[?&]solo=([A-Za-z0-9]{8,64})/i);
@@ -4512,6 +4517,22 @@ function sessRowHTML(code){
     '<span class="sess-meta"><code>'+code+'</code>'+tr+(br?' · '+escH(br):'')+' · '+prog+act+'</span></button>'+
     '<button class="btn sess-resend" type="button">Resend link</button></div>';
 }
+/* Home-page open is a resume, not a fresh join: pull the room's stored
+   record first and make it the local truth before the socket opens. */
+async function openSession(code, role){
+  code = String(code||"").toUpperCase();
+  if(LS.ws && LS.code && LS.code!==code){ var old = LS.ws; LS.ws = null; try{ old.close(); }catch(e){} }
+  if(LS.code!==code){ LS.code = null; LS.pendingAllowRegression = false; }
+  LS.role = role;
+  try{
+    var r = await fetch("/api/state?code="+encodeURIComponent(code));
+    if(r.ok){
+      var j = await r.json();
+      if(j && j.exists && j.state) applyRemote({state:j.state}, code);
+    }
+  }catch(e){}
+  connectLive(code, role);
+}
 function renderSessionList(){
   var card = document.getElementById("sessCard"); if(!card) return;
   card.hidden = isCustomerView();
@@ -4526,7 +4547,7 @@ function renderSessionList(){
   list.innerHTML = codes.map(sessRowHTML).join("");
   list.querySelectorAll(".sess-row").forEach(function(row){
     var code = row.dataset.code;
-    row.querySelector(".sess-main").addEventListener("click", function(){ connectLive(code, "rep"); });
+    row.querySelector(".sess-main").addEventListener("click", function(){ openSession(code, "rep"); });
     var srb = row.querySelector(".sess-resend");
     srb.addEventListener("click", function(){
       var st = sessCache[code] && sessCache[code].state;
@@ -4564,20 +4585,49 @@ function sessionState(){
   return {A:A, hard:hard, mode:mode, cur:cur, finished:finished, outage:outage, cameFromPotp:cameFromPotp, carriedGaps:carriedGaps, skipped:skipped, inHome:inHome, photos:photos, meas:meas, custName:custName, trade:trade, cat:cat, ts:Date.now()};
 }
 function hasLocalState(){
-  return finished || cur>0 || cameFromPotp || outage || mode==="potp" ||
-    Object.keys(A).length>0 || Object.keys(hard).length>0 || !!meas || !!cat;
+  return finished || cur>0 || cameFromPotp || outage || mode==="potp" || !!custName ||
+    Object.keys(A).length>0 || Object.keys(hard).length>0 || Object.keys(skipped).length>0 ||
+    Object.keys(photos).length>0 || inHome || carriedGaps.length>0 || !!meas || !!cat;
+}
+function stableJSON(v){
+  if(v===null || typeof v!=="object") return JSON.stringify(v);
+  if(Array.isArray(v)) return "["+v.map(stableJSON).join(",")+"]";
+  return "{"+Object.keys(v).sort().map(function(k){ return JSON.stringify(k)+":"+stableJSON(v[k]); }).join(",")+"}";
+}
+function stateSignature(st){
+  var o = {};
+  for(var k in st){ if(k!=="ts" && Object.prototype.hasOwnProperty.call(st,k)) o[k]=st[k]; }
+  return stableJSON(o);
+}
+function markSessionEdit(){ LS.pendingAllowRegression = true; }
+function sendSessionState(ws){
+  var allow = !!LS.pendingAllowRegression;
+  LS.pendingAllowRegression = false;
+  var msg = {type:"state", clientId:LS.myId, state:sessionState()};
+  if(allow) msg.allowRegression = true;
+  try{
+    ws.send(JSON.stringify(msg));
+    LS.lastSentSig = stateSignature(msg.state);
+  }catch(e){}
 }
 function queueState(){
   if(LS.applying || !LS.ws || LS.ws.readyState!==1) return;
   clearTimeout(LS.timer);
   LS.timer = setTimeout(function(){
-    if(LS.ws && LS.ws.readyState===1) LS.ws.send(JSON.stringify({type:"state", clientId:LS.myId, state:sessionState()}));
+    if(!LS.ws || LS.ws.readyState!==1) return;
+    var st = sessionState(), sig = stateSignature(st);
+    if(sig===LS.lastSentSig || (LS.serverSigCode===LS.code && sig===LS.serverSig)){
+      LS.pendingAllowRegression = false;
+      return;
+    }
+    sendSessionState(LS.ws);
   }, 60);
 }
-function applyRemote(msg){
+function applyRemote(msg, code){
   var s = msg.state; if(!s) return;
   LS.gotSnapshot = true;
   clearTimeout(LS.timer);
+  LS.pendingAllowRegression = false;
   LS.applying = true;
   try{
     A = s.A || {}; hard = s.hard || {};
@@ -4603,6 +4653,8 @@ function applyRemote(msg){
     document.getElementById("outageBtn").textContent = outage ? "↩ Restore utility power" : "⚡ Simulate an outage";
     renderFlow(); renderDiagram(); renderSummary(); renderMeas();
     maybeEnterSolo();
+    LS.serverSigCode = code || LS.code;
+    LS.serverSig = stateSignature(sessionState());
   } finally { LS.applying = false; }
 }
 /* remove every per-line amount from the customer-visible record — option
@@ -4633,6 +4685,9 @@ function joinCoverError(){
   document.getElementById("jcBack").hidden = false;
 }
 function connectLive(code, role){
+  code = String(code||"").toUpperCase();
+  if(LS.ws){ var old = LS.ws; LS.ws = null; try{ old.close(); }catch(e){} }
+  if(LS.code!==code) LS.pendingAllowRegression = false;
   LS.code = code; LS.role = role; LS.left = false;
   if(role==="rep"){ recordSession(code); try{ localStorage.setItem("bldLastSession", code); }catch(e){} }
   showLiveBar(role, code);
@@ -4641,14 +4696,19 @@ function connectLive(code, role){
   var proto = location.protocol==="https:" ? "wss:" : "ws:";
   var ws = new WebSocket(proto+"//"+location.host+"/api/ws?code="+encodeURIComponent(code));
   LS.ws = ws;
+  LS.lastSentSig = null;
   /* keep the screen awake for the live session where supported */
   try{ if(navigator.wakeLock) navigator.wakeLock.request("screen").then(function(l){ LS.wakeLock = l; }).catch(function(){}); }catch(e){}
-  LS.gotSnapshot = false;
+  LS.gotSnapshot = LS.serverSigCode===code;
   ws.onopen = function(){
-    /* push local state first only if this side actually has one — a fresh
-       joiner must not blank out a build the room already has. Then ask for
-       the room snapshot; if none arrives, ask again shortly. */
-    if(hasLocalState()) ws.send(JSON.stringify({type:"state", clientId:LS.myId, state:sessionState()}));
+    /* Server first: only push local state when this room was already
+       loaded here (a reconnect carrying unsent edits) or when the room is
+       brand-new and the local build is the thing being shared. A fresh
+       joiner sends sync only, so an empty device can never blank the
+       room's stored record before the snapshot lands. */
+    var dirty = LS.adoptLocal || (LS.serverSigCode===code && stateSignature(sessionState())!==LS.serverSig);
+    if(dirty && hasLocalState()) sendSessionState(ws);
+    LS.adoptLocal = false;
     ws.send(JSON.stringify({type:"sync", clientId:LS.myId}));
     setTimeout(function(){
       if(!LS.gotSnapshot && LS.ws===ws && ws.readyState===1)
@@ -4656,22 +4716,23 @@ function connectLive(code, role){
     }, 3500);
   };
   ws.onmessage = function(ev){
+    if(LS.ws!==ws || LS.code!==code) return;   /* stale socket from a previous room */
     var msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
     if(msg.from===LS.myId) return;               /* our own echo */
     if(msg.type==="hello"){
       if(msg.exists===false){ joinCoverError(); return; }
       LS.gotSnapshot = true;
-      if(msg.state) applyRemote(msg);
+      if(msg.state) applyRemote(msg, code);
       var jc = document.getElementById("joinCover"); if(jc) jc.hidden = true;
       updateNameGate();   /* an empty room sends no state — the gate still has to evaluate */
       return;
     }
-    if(msg.type==="state"){ applyRemote(msg); var jc2 = document.getElementById("joinCover"); if(jc2) jc2.hidden = true; updateNameGate(); }
+    if(msg.type==="state"){ applyRemote(msg, code); var jc2 = document.getElementById("joinCover"); if(jc2) jc2.hidden = true; updateNameGate(); }
   };
   ws.onclose = function(){
-    if(LS.left || LS.code!==code) return;
+    if(LS.left || LS.code!==code || LS.ws!==ws) return;
     document.getElementById("liveNote").textContent = "Connection dropped — reconnecting…";
-    setTimeout(function(){ if(!LS.left && LS.code===code) connectLive(code, role); }, 2000);
+    setTimeout(function(){ if(!LS.left && LS.code===code && LS.ws===ws) connectLive(code, role); }, 2000);
   };
 }
 async function startLive(){
@@ -4682,6 +4743,7 @@ async function startLive(){
     var r = await fetch("/api/session", {method:"POST"});
     if(!r.ok) throw new Error("bad status");
     var j = await r.json();
+    LS.adoptLocal = true;
     connectLive(j.code, "rep");
   }catch(e){
     btn.disabled = false;
@@ -4741,9 +4803,9 @@ if(LS.pendingCode){
     fetch("/api/state?code="+encodeURIComponent(LS.pendingCode)).then(function(r){
       return r.ok ? r.json() : null;
     }).then(function(j){
-      if(j && j.state){
+      if(j && j.state && !LS.gotSnapshot){
         LS.gotSnapshot = true;
-        applyRemote({state:j.state});
+        applyRemote({state:j.state}, LS.pendingCode);
         var jc = document.getElementById("joinCover"); if(jc) jc.hidden = true;
       }
     }).catch(function(){});
