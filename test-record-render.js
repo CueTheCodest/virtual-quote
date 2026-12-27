@@ -52,7 +52,9 @@ function ok(cond,msg){ if(cond){pass++;console.log("  PASS",msg);} else {fail++;
 async function waitIdle(){ for(let t=0;t<40;t++){ await sleep(100); if(w.cat.record&&w.cat.record.state!=="queued") return; } }
 function kitchenScope(){ return {flooring:"LVP", cabinets:"Painted white", cabinetFinish:"Painted white",
   counters:"Quartz", counterColor:"White", backsplash:"Tile backsplash", backsplashStyle:"Subway tile",
-  appliances:"Keep existing", faucetFinish:"Matte black", hardware:"Matte black pulls", lighting:"Keep existing"}; }
+  appliances:"Keep existing", fxSinkType:"Undermount single bowl", fxSinkMaterial:"Stainless steel",
+  fxFaucetType:"Single-handle pull-down", fxFaucetFinish:"Matte black", fxExtras:["Garbage disposal"],
+  hardware:"Matte black pulls", lighting:"Keep existing"}; }
 
 (async()=>{
   await sleep(300);
@@ -130,6 +132,12 @@ function kitchenScope(){ return {flooring:"LVP", cabinets:"Painted white", cabin
   ok(w.cat.options.every(o=>w.optRecordPic(o)===w.cat.record.url), "all 3 options resolve to the SAME record url");
   ok(Object.keys(w.cat.masks||{}).length===5, "5 masks stored on record");
   ok(w.cat.masks.flooring && w.cat.masks.flooring.pixels===530, "mask pixel count stored for rep overlay");
+  // fixtures depth: sink+faucet picks render under the fixtures element —
+  // no "not rendered: fixtures" line, transform cached under its own key
+  ok(!w.cat.record.notRendered.length, "fixtures rendered — nothing not-rendered");
+  ok(Object.keys(w.cat.xforms||{}).some(k=>k.indexOf("fixtures||")===0), "fixtures transform cached under its own key");
+  ok(w.recStepClauses(w.catRecordSteps().filter(s=>s.id==="fixtures")[0]).join(" ").indexOf("Undermount single bowl")>=0,
+     "fixtures clauses carry the catalog picks");
   // segment payloads carried sane pixel boxes (normalized 0-1 → 0-100 px)
   const segBoxes = segs.map(s=>s.body.box);
   ok(segBoxes.every(b=>b.x_min>=0&&b.x_max<=100&&b.y_min>=0&&b.y_max<=100), "segment boxes in pixel bounds after 0-1000 normalization");
@@ -177,10 +185,10 @@ function kitchenScope(){ return {flooring:"LVP", cabinets:"Painted white", cabin
   ok(w.cat.record.url, "partial chain url kept for rep inspection");
 
   // ---- non-must-hold failure alone → still done with not-rendered list ----
-  w.cat.scope.faucetFinish="Keep existing"; w.cat.scope.lighting="Keep existing";
-  delete w.cat.scope.hardware; // keep cabinets change → hardware pick? hardware had 'when' gate; set explicitly
+  ["fxSinkType","fxSinkMaterial","fxFaucetType","fxFaucetFinish","fxExtras"].forEach(function(k){ delete w.cat.scope[k]; });
+  w.cat.scope.lighting="Keep existing";
   w.cat.scope.hardware="Keep existing hardware";
-  // scope now: flooring/cabinets/counters/backsplash still changed; fixtures step drops out (faucetFinish+lighting keep)
+  // scope now: flooring/cabinets/counters/backsplash still changed; fixtures step drops out (fx picks + lighting keep)
   w.cat.record={state:"idle",url:null,notRendered:[],dbg:"",errors:[]};
   w.cat.masks={}; w.cat.locate=null;
   w.fetch = function(url,opts){

@@ -47,7 +47,9 @@ function ok(cond,msg){ if(cond){pass++;console.log("  PASS",msg);} else {fail++;
 async function waitIdle(){ for(let t=0;t<60;t++){ await sleep(100); if(w.cat.record&&w.cat.record.state!=="queued") return; } }
 function kitchenScope(){ return {flooring:"LVP", cabinets:"Painted white", cabinetFinish:"Painted white",
   counters:"Quartz", counterColor:"White", backsplash:"Tile backsplash", backsplashStyle:"Subway tile",
-  appliances:"Keep existing", faucetFinish:"Matte black", hardware:"Matte black pulls", lighting:"Keep existing"}; }
+  appliances:"Keep existing", fxSinkType:"Undermount single bowl", fxSinkMaterial:"Stainless steel",
+  fxFaucetType:"Single-handle pull-down", fxFaucetFinish:"Matte black", fxExtras:["Garbage disposal"],
+  hardware:"Matte black pulls", lighting:"Keep existing"}; }
 function setupCat(){
   w.setTrade("kitchen"); w.ensureCat();
   w.cat.photos = [{kind:"wide", data:"data:image/jpeg;base64,SHELL"}];
@@ -201,6 +203,64 @@ function setupCat(){
   const custPaint = w.document.getElementById("flowCard").innerHTML;
   ok(!/Customer design link|Plan envelope/.test(custPaint), "customer finish card carries no rep admin");
   w.LS.role=null; w.LS.code=null; w.finished=false;
+
+  // ============ PART 6: fixtures depth — render, cache law, catalog, product submissions ============
+  w.setTrade("kitchen"); w.ensureCat();
+  w.cat.photos=[{kind:"wide",data:"data:image/jpeg;base64,SHELL"}];
+  Object.assign(w.cat.scope, kitchenScope());
+  /* fresh record chain — the surface test left a done record with no cache */
+  w.cat.record={state:"idle",url:null,notRendered:[],dbg:"",errors:[]};
+  w.cat.xforms={}; w.cat.masks={}; w.cat.locate=null;
+  calls.length=0; renderN=0;
+  w.runRecordRender(); await waitIdle(); await sleep(150);
+  ok(w.cat.record.state==="done", "fixtures walk: record render done");
+  ok(w.cat.record.notRendered.indexOf("fixtures")<0, "fixtures RENDERED — no 'not rendered: fixtures'");
+  const xfKeys = Object.keys(w.cat.xforms||{}).sort();
+  ok(xfKeys.some(k=>k.indexOf("fixtures||")===0), "fixtures transform cached under its own key");
+  ok(xfKeys.filter(k=>k.indexOf("fixtures||")!==0).length===4, "4 other element transforms cached");
+  // a fixture pick change re-runs ONLY the fixtures transform; the rest
+  // assemble byte-identical from cache
+  w.LS.role="customer"; w.LS.solo=true; w.LS.code="TEST01";
+  const recBefore = calls.filter(c=>c.url.startsWith("/api/render")&&c.body&&c.body.record).length;
+  w.soloPick("fxFaucetFinish","Chrome");
+  await waitIdle(); await sleep(150);
+  const recAfter = calls.filter(c=>c.url.startsWith("/api/render")&&c.body&&c.body.record);
+  ok(recAfter.length-recBefore===1, "fixture pick change re-ran ONLY the fixtures transform (+"+(recAfter.length-recBefore)+")");
+  const newKeys = Object.keys(w.cat.xforms||{}).filter(k=>xfKeys.indexOf(k)<0);
+  ok(newKeys.length===1 && newKeys[0].indexOf("fixtures||")===0, "only the fixtures key joined the cache");
+  // multi extras toggle — any number, none fine
+  w.soloToggleExtra("fxExtras","Instant hot water");
+  ok(Array.isArray(w.cat.scope.fxExtras)&&w.cat.scope.fxExtras.indexOf("Instant hot water")>=0, "multi extra toggled on");
+  w.soloToggleExtra("fxExtras","Instant hot water");
+  ok(w.cat.scope.fxExtras.indexOf("Instant hot water")<0, "multi extra toggled off");
+  // catalog editor — rep adds a finish; pickable at once, shared to bathroom
+  w.LS.role="rep"; w.LS.solo=null;
+  ok(w.catCatalogAdd("kitchen","fxFaucetFinish","Brushed copper"), "catalog add accepted");
+  ok(w.catScopeItem("fxFaucetFinish").opts.indexOf("Brushed copper")>=0, "new finish pickable in the rep walk");
+  ok(w.fixtureGroupOpts("bathroom", w.FIXTURE_GROUPS.bathroom[4]).indexOf("Brushed copper")>=0,
+     "finish additions are shared across trades");
+  ok(!w.catCatalogAdd("kitchen","fxSinkType","Undermount single bowl"), "duplicate catalog add refused");
+  // customer product photo → proposed pick → confirm/decline
+  w.LS.role="customer"; w.LS.solo=true; w.LS.code="TEST01";
+  w.soloProductSend("fxFaucetType","data:image/jpeg;base64,PROD1");
+  ok((w.cat.propPicks||[]).length===1 && w.cat.propPicks[0].status==="proposed", "product photo lands as a proposed pick");
+  const pid = w.cat.propPicks[0].id;
+  w.catPropConfirm(pid);
+  ok(w.cat.scope.fxFaucetType===w.CUSTOMER_PICK, "confirm makes it the group pick");
+  ok(w.cat.pickSrc.fxFaucetType && w.cat.pickSrc.fxFaucetType.photo==="data:image/jpeg;base64,PROD1", "source photo rides on the pick");
+  ok(w.cat.propPicks[0].status==="confirmed", "proposal marked confirmed");
+  w.soloProductSend("fxSinkType","data:image/jpeg;base64,PROD2");
+  w.catPropDecline(w.cat.propPicks[1].id);
+  ok(w.cat.propPicks[1].status==="declined", "decline keeps it on the record as declined");
+  ok(w.cat.scope.fxSinkType==="Undermount single bowl", "declined never touches scope");
+  ok(!(w.cat.custItems||[]).some(function(ci){return ci.photo==="data:image/jpeg;base64,PROD2";}), "declined never enters custItems");
+  // payload audit: fixture lines carry no per-line price either
+  ok(w.estForSync(w.cat.options[0]).lines.every(function(L){return L.amt===undefined;}),
+     "payload audit: no per-line price on fixture lines");
+  // deposit date defaults to TODAY
+  ok(w.soloAdminHTML(w.cat).indexOf('id="depDate" type="date" value="'+w.localISODate()+'"')>=0,
+     "deposit date field defaults to today");
+  w.LS.role=null; w.LS.solo=null; w.LS.code=null;
 
   // ============ generator untouched ============
   w.setTrade("generator");

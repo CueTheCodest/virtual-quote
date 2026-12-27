@@ -74,6 +74,9 @@ function catScore(cat) {
   if (cat.masks) n += 1;
   if (cat.xforms) n += 1;
   if (cat.locate) n += 1;
+  if (Array.isArray(cat.propPicks)) n += cat.propPicks.length;
+  if (cat.pickSrc) n += countMap(cat.pickSrc);
+  if (cat.catalog) n += countMap(cat.catalog);
   if (cat.solo || cat.deposit || cat.program || cat.envelope) n += 1;
   return n;
 }
@@ -228,16 +231,21 @@ export default {
       try { body = await request.json(); } catch { return new Response("bad json", { status: 400 }); }
       if (!body || !body.image || !Array.isArray(body.targets) || !body.targets.length)
         return new Response("missing image/targets", { status: 400 });
-      const list = body.targets.slice(0, 12).join(", ");
+      const list = body.targets.slice(0, 24).join(", ");
+      /* an optional close-up rides along as reference — every box still
+         refers to the FIRST image (the shell); the close-up only helps
+         the model find small fixture regions */
+      const hasRef = !!body.ref;
       const prompt =
         "Look at this room photo. For EACH of these elements, give the bounding box of the region " +
         "the element occupies, as integer coordinates [x1,y1,x2,y2] on a 0-1000 scale where 0,0 is " +
         "top-left and 1000,1000 is bottom-right. Elements: " + list + ". If an element is not visible, omit it. " +
+        (hasRef ? "A second image is a close-up of the fixture area — use it to identify fixture elements in the FIRST image; every box refers to the first image. " : "") +
         'Respond with ONLY JSON: {"boxes":{"<element>":[x1,y1,x2,y2], ...}} — no prose.';
       const r = await fetch("https://fal.run/fal-ai/any-llm/vision", {
         method: "POST",
         headers: { "content-type": "application/json", authorization: "Key " + env.FAL_KEY },
-        body: JSON.stringify({ image_urls: [body.image], prompt, model: "google/gemini-2.5-flash", temperature: 0.1, max_tokens: 800 }),
+        body: JSON.stringify({ image_urls: hasRef ? [body.image, body.ref] : [body.image], prompt, model: "google/gemini-2.5-flash", temperature: 0.1, max_tokens: 800 }),
       });
       const t = await r.text();
       return new Response(t, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json" } });
