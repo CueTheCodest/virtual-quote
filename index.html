@@ -3802,6 +3802,10 @@ function renderCatFinish(card){
     if(c.record&&c.record.state==="done"&&c.record.url)
       box += '<div class="cat-render" style="max-width:300px"><img src="'+c.record.url+'" alt="Record render"><div class="cat-tag">Record render</div></div>';
     box += '<div id="maskBox"></div>';
+    /* rep-side admin: design link, deposit, envelope, program gate,
+       customer-made changes — appended BEFORE the paint; wireSoloAdmin
+       attaches after it */
+    box += soloAdminHTML(cat||ensureCat());
   }
   card.innerHTML = '<div class="partline"><span class="partchip">Done</span><span class="stepcount">Catalog build complete</span></div>'+
     '<div class="prog"><i style="width:100%"></i></div>'+
@@ -3834,13 +3838,8 @@ function renderCatFinish(card){
       });
     }
   }
-  /* rep-side admin: design link, deposit, envelope, program gate,
-     customer-made changes — rep view only, never customer words */
-  if(!isCustomerView()){
-    var adm = cat||ensureCat();
-    box += soloAdminHTML(adm);
-    wireSoloAdmin(card, adm);
-  }
+  /* wire the admin handlers onto the painted elements */
+  if(!isCustomerView()) wireSoloAdmin(card, cat||ensureCat());
   /* rep landing here cold still gets the record chain fired */
   if(!isCustomerView() && (!c.record || c.record.state==="idle")) runRecordRender();
 }

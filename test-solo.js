@@ -179,6 +179,29 @@ function setupCat(){
   ok(!/mask|model|kontext|sam/i.test(admin), "rep admin uses no machinery words customer could see");
   w.LS.code=null;
 
+  // ============ SURFACE TEST: the painted finish card carries the admin block ============
+  // (the defect this guards: admin HTML built but appended after paint —
+  //  present in source, absent from the DOM. Test the surface, not the string.)
+  w.setTrade("kitchen"); w.ensureCat();
+  w.cat.photos=[{kind:"wide",data:"data:image/jpeg;base64,SHELL"}];
+  Object.assign(w.cat.scope, kitchenScope());
+  w.cat.record={state:"done",url:"data:image/jpeg;base64,REC",notRendered:[],dbg:""};
+  w.cat.solo={token:"tokUI",created:Date.now(),revoked:false};
+  w.finished=true; w.cur=0; w.LS.role="rep"; w.LS.code="TEST01";
+  w.renderCatFlow(w.document.getElementById("flowCard"));
+  const painted = w.document.getElementById("flowCard").innerHTML;
+  ok(/Customer design link/.test(painted), "painted finish card shows design link section");
+  ok(/Deposit/.test(painted) && /Plan envelope/.test(painted) && /Program/.test(painted),
+     "painted finish card shows deposit + envelope + program sections");
+  ok(w.document.getElementById("flowCard").querySelector("#soloGen,#soloLink")!==null || /soloGen|soloLink/.test(painted),
+     "admin controls are real painted elements, not dead strings");
+  // customer view must NOT carry the admin block
+  w.LS.role="customer";
+  w.renderCatFlow(w.document.getElementById("flowCard"));
+  const custPaint = w.document.getElementById("flowCard").innerHTML;
+  ok(!/Customer design link|Plan envelope/.test(custPaint), "customer finish card carries no rep admin");
+  w.LS.role=null; w.LS.code=null; w.finished=false;
+
   // ============ generator untouched ============
   w.setTrade("generator");
   const catBefore = w.cat;
