@@ -362,6 +362,67 @@ function kitchenScope(){ return {flooring:"LVP", cabinets:"Painted white", cabin
   ok(!w.cat.floorAssist, "provider error is not a locate failure — no assist offer");
   w.fetch = oldFetchC;
 
+  // ---- STEP NAVIGATION: build-list tap lands on the step; Back never dead-ends ----
+  w.setTrade("kitchen"); w.ensureCat();
+  w.cat.photos=[{kind:"wide",data:"data:image/jpeg;base64,SHELL4"}];
+  Object.assign(w.cat.scope, kitchenScope());
+  w.cat.options=[]; w.cat.custItems=[];
+  w.cat.record={state:"idle",url:null,notRendered:[],dbg:"",errors:[]};
+  w.cat.masks={}; w.cat.xforms={}; w.cat.locate=null; w.cat.floorAssist=null;
+  w.finished=true; w.cur=0; w.LS.role="rep";
+  w.renderCatFlow(w.document.getElementById("flowCard"));
+  w.renderSummary();
+  // the caption's promise: tap the answered "Faucet finish" line → land on its step
+  var lis = w.document.querySelectorAll("#incList li.tappable");
+  var tapLi = null;
+  for(var li=0; li<lis.length; li++){ if(/Faucet finish/.test(lis[li].textContent)){ tapLi=lis[li]; break; } }
+  ok(!!tapLi, "build list carries a tappable Faucet finish line");
+  tapLi.click();
+  var fidx=-1; w.catSteps().forEach(function(s,i){ if(s.id==="scope:fxFaucetFinish") fidx=i; });
+  ok(w.finished===false && w.cur===fidx, "build-list tap lands on the Faucet finish step (cur="+w.cur+" want "+fidx+")");
+  ok(/faucet finish/i.test(w.document.getElementById("flowCard").innerHTML), "the Faucet finish step itself renders");
+  // change the pick on that step — single-pick chips auto-advance, then the
+  // build list must show the NEW pick verbatim
+  var chip = w.document.querySelector("#flowCard button[data-v='Brushed nickel']");
+  ok(!!chip, "Faucet finish step shows its pick chips");
+  chip.click();
+  await sleep(550);
+  w.renderSummary();
+  var lis2 = w.document.querySelectorAll("#incList li");
+  var frow=null;
+  for(var lj=0; lj<lis2.length; lj++){ if(/Faucet finish/.test(lis2[lj].textContent)){ frow=lis2[lj]; break; } }
+  ok(!!frow && /Brushed nickel/.test(frow.textContent), "build list shows the new pick after the change: "+(frow&&frow.textContent));
+  // mid-walk revisit changed scope → the record render still assembles
+  w.runRecordRender(); await waitIdle(); await sleep(200);
+  ok(w.cat.record.state==="done", "record render still assembles after a mid-walk revisit: "+w.cat.record.state);
+  // Extras (the multi-select step): Back enabled and returns to the previous step
+  var eidx=-1; w.catSteps().forEach(function(s,i){ if(s.id==="scope:fxExtras") eidx=i; });
+  ok(eidx>0, "Extras step exists in the walk");
+  w.cur=eidx; w.finished=false;
+  w.renderCatFlow(w.document.getElementById("flowCard"));
+  var backBtn = w.document.getElementById("flowCard").querySelector("#qBack");
+  ok(!!backBtn && !backBtn.disabled, "Extras step: Back is enabled (was dead-ending)");
+  backBtn.click();
+  ok(w.cur===eidx-1, "Extras Back returns to the previous step (cur="+w.cur+")");
+  // every scope step now offers Back — no step dead-ends backward navigation
+  var allBack = true;
+  for(var si=2; si<w.catSteps().length; si++){
+    w.cur=si; w.finished=false;
+    w.renderCatFlow(w.document.getElementById("flowCard"));
+    var bb = w.document.getElementById("flowCard").querySelector("#qBack");
+    if(!bb || bb.disabled){ allBack=false; break; }
+  }
+  ok(allBack, "Back enabled at every step past the first");
+  // customer view: answers still show, but no tappable lines and a tap can
+  // never move shared nav state (finished/cur sync to the whole room)
+  w.finished=true; w.cur=0; w.LS.role="customer";
+  w.renderSummary();
+  ok(w.document.querySelectorAll("#incList li.tappable").length===0, "customer build list: no tappable lines");
+  w.catGotoStep("scope:fxFaucetFinish");
+  ok(w.finished===true && w.cur===0, "customer tap cannot move shared nav state");
+  w.LS.role="rep";
+  w.finished=false; w.cur=0; w.LS.role=null;
+
   // ---- generator untouched ----
   w.setTrade("generator");
   const catBefore = w.cat;

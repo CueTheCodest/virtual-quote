@@ -3907,21 +3907,23 @@ function catCapture(){
 }
 function renderCatScope(card, s){
   var it = s.item, c = ensureCat();
-  var cur = c.scope[it.id];
+  /* `sel` is the pick value — naming it `cur` shadowed the step index and
+     disabled Back on every answered scope step (the Extras dead-end) */
+  var sel = c.scope[it.id];
   var sub = it.sub ? ' <span class="carryflag">includes plumbing rough-in</span>' : "";
   card.innerHTML = catHead(s, '<p class="qhelp">Pick what the scope covers — plain choices, and the estimate prices from these, never from the photo.'+sub+'</p>')+
     '<div id="qBody"></div>'+catNav(cur>0,"Next →");
   var box = card.querySelector("#qBody");
-  var custPick = cur===CUSTOMER_PICK;
+  var custPick = sel===CUSTOMER_PICK;
   var q = function(s){ return escH(s).replace(/"/g,"&quot;"); };
   var chips = it.multi
     ? '<div class="chips">'+it.opts.map(function(o){
-        var on = Array.isArray(cur) && cur.indexOf(o)>=0;
+        var on = Array.isArray(sel) && sel.indexOf(o)>=0;
         return '<button data-v="'+q(o)+'" class="'+(on?"active":"")+'">'+escH(o)+'</button>';
       }).join("")+'</div>'+
       '<div class="note" style="margin-top:8px">Any number — tap to add or remove. None is a fine answer.</div>'
     : '<div class="chips">'+it.opts.map(function(o){
-        return '<button data-v="'+q(o)+'" class="'+(o===cur?"active":"")+'">'+escH(o)+'</button>';
+        return '<button data-v="'+q(o)+'" class="'+(o===sel?"active":"")+'">'+escH(o)+'</button>';
       }).join("")+'</div>';
   /* fixture groups and appliances carry a product SOURCE — photo and/or
      link — that rides on the record with the pick; customer product
@@ -3969,9 +3971,9 @@ function renderCatScope(card, s){
   });
   card.querySelector("#qBack").addEventListener("click", function(){ catBack(card); });
   var nx = card.querySelector("#qNext");
-  nx.disabled = it.multi ? false : !cur;
+  nx.disabled = it.multi ? false : !sel;
   nx.addEventListener("click", catNext);
-  if(!isCustomerView() && !cur && !it.multi){
+  if(!isCustomerView() && !sel && !it.multi){
     var sk = document.createElement("button"); sk.className="btn"; sk.textContent="Skip";
     sk.addEventListener("click", function(){ c.skipped[it.id]=true; catInvalidateOptions(); queueState(); renderSummary(); catNext(); });
     card.querySelector(".qnav").insertBefore(sk, card.querySelector(".spacer"));
@@ -4393,25 +4395,50 @@ function maskOverlayPng(shellPng, maskPng, cb){
   }
   s.onload=go; s.src=shellPng; m.onload=go; m.src=maskPng;
 }
+/* catalog twin of gotoStep — the build list's promise ("tap any answered
+   line to go back and change it") is literal: land on that line's step,
+   from anywhere in the walk and from the finish card */
+function catGotoStep(stepId){
+  /* the walk is the rep's — a customer/solo tap must never move shared
+     nav state (finished/cur sync to the whole room) */
+  if(isCustomerView() || isSoloView()) return;
+  var list = catSteps();
+  for(var i=0;i<list.length;i++){
+    if(list[i].id===stepId){
+      markSessionEdit(); finished=false; cur=i;
+      renderCatFlow(document.getElementById("flowCard")); renderSummary();
+      var fc = document.getElementById("flowCard");
+      if(fc && fc.scrollIntoView) fc.scrollIntoView({behavior:"smooth", block:"nearest"});
+      return;
+    }
+  }
+}
 /* catalog summary bits for the sticky panel */
 function renderCatSummaryPanel(){
   var c = cat||{};
   var answeredN = Object.keys(c.scope||{}).length;
   var inc = document.getElementById("incList");
   if(inc){
+    /* navigation is rep-side — customer/solo rows still show their answer
+       but carry no tappable affordance and no handler */
+    var canNav = !isCustomerView() && !isSoloView();
     var rows = "";
     catScopeVisible().forEach(function(it){
       var done = !!c.scope[it.id], sk = !!(c.skipped&&c.skipped[it.id]);
-      rows += '<li class="'+(done?"tappable":"missing")+'"><span class="ck">'+(done?"✓":"—")+'</span><span>'+it.label+'</span><span class="spec">'+(done?escH(c.scope[it.id]):(sk?"Skipped":"Not asked yet"))+'</span></li>';
+      rows += '<li class="'+(done?(canNav?"tappable":"answered"):"missing")+'"'+(canNav?' data-goto="scope:'+it.id+'"':"")+'><span class="ck">'+(done?"✓":"—")+'</span><span>'+it.label+'</span><span class="spec">'+(done?escH(c.scope[it.id]):(sk?"Skipped":"Not asked yet"))+'</span></li>';
     });
     (c.custItems||[]).forEach(function(ci){
-      rows += '<li class="tappable"><span class="ck">✓</span><span>Customer item — '+escH(ci.name)+'</span><span class="spec">'+(ci.price?"$"+ci.price:"no price")+'</span></li>';
+      rows += '<li class="'+(canNav?"tappable":"answered")+'"'+(canNav?' data-goto="items"':"")+'><span class="ck">✓</span><span>Customer item — '+escH(ci.name)+'</span><span class="spec">'+(ci.price?"$"+ci.price:"no price")+'</span></li>';
     });
     (c.options||[]).forEach(function(o){
       var st = o.finalist ? "Finalist" : (o.est&&o.est.pending ? "Estimate pending" : (o.est?"Priced":"—"));
-      rows += '<li class="'+(o.finalist?"tappable":"missing")+'"><span class="ck">'+(o.finalist?"✓":"—")+'</span><span>'+o.name+'</span><span class="spec">'+st+'</span></li>';
+      rows += '<li class="'+(o.finalist?(canNav?"tappable":"answered"):"missing")+'"'+(canNav&&o.finalist?' data-goto="options"':"")+'><span class="ck">'+(o.finalist?"✓":"—")+'</span><span>'+o.name+'</span><span class="spec">'+st+'</span></li>';
     });
     inc.innerHTML = rows;
+    /* the caption's promise — every tappable line navigates to its step */
+    inc.querySelectorAll("li.tappable[data-goto]").forEach(function(li){
+      li.addEventListener("click", function(){ catGotoStep(li.dataset.goto); });
+    });
   }
   var cl = document.getElementById("countPieces"); if(cl) cl.textContent = answeredN;
   var ck = document.getElementById("countKw"); if(ck) ck.textContent = (c.options||[]).filter(function(o){return o.est&&!o.est.pending;}).length+" priced";
