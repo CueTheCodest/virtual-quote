@@ -284,6 +284,84 @@ function kitchenScope(){ return {flooring:"LVP", cabinets:"Painted white", cabin
   w.LS.role=null; w.finished=false;
   w.fetch = oldFetchA;
 
+  // ---- STORED FAILURE (JF5AX6): assist minted from the stored mask ----
+  // the record sits "queued" with no live chain and the stored flooring
+  // mask already reads the honest failure — opening the finish card must
+  // mint the offer with no fresh render to fail again
+  w.setTrade("kitchen"); w.ensureCat();
+  w.cat.photos=[{kind:"wide",data:"data:image/jpeg;base64,SHELL3"}];
+  Object.assign(w.cat.scope, kitchenScope());
+  w.cat.masks={flooring:{status:"box-too-small",err:"located region too small to mask",box:{x_min:0,y_min:0,x_max:4,y_max:4}}};
+  w.cat.xforms={}; w.cat.locate=null; w.cat.floorAssist=null;
+  w.cat.record={state:"queued",url:null,notRendered:[],dbg:"",errors:[]};   /* no pulse — dead chain */
+  w.finished=true; w.cur=0; w.LS.role="rep";
+  w.renderCatFlow(w.document.getElementById("flowCard"));
+  var fh = w.document.getElementById("flowCard").innerHTML;
+  ok(w.cat.floorAssist && w.cat.floorAssist.status==="offered", "stored flooring mask failure mints the offer on open");
+  ok(/Use plane assist/.test(fh), "rep finish card shows the offer from the stored failure");
+  ok(/stuck/i.test(fh) && /Re-trigger render/.test(fh), "dead queued record surfaces stuck + re-trigger, never silent");
+  ok(/no progress since/.test(fh), "stuck wording names what and since when");
+  // customer surface: neither offer, stamp, nor rep-side stuck wording
+  w.LS.role="customer";
+  w.renderCatFlow(w.document.getElementById("flowCard"));
+  var ch = w.document.getElementById("flowCard").innerHTML;
+  ok(!/plane assist/i.test(ch), "customer surface: no assist offer");
+  ok(!/Re-trigger render/.test(ch) && !/Render stuck/.test(ch), "customer surface: no rep-side stuck block");
+  w.LS.role="rep";
+  // accept — the stuck record re-runs under the assisted mask and stamps
+  // exactly as the live-failure path does (thin floor keeps the honest failure)
+  const oldFetchB = w.fetch;
+  w.fetch = function(url,opts){
+    if(String(url).startsWith("/api/locate")) return Promise.resolve({ok:true,json:()=>Promise.resolve({output:JSON.stringify({boxes:THIN})})});
+    return oldFetchB(url,opts);
+  };
+  w.catFloorAssistAccept();
+  await waitIdle(); await sleep(300);
+  ok(w.cat.masks.flooring && w.cat.masks.flooring.assist===true, "stored-failure accept builds the assisted flooring mask");
+  ok(w.cat.record.assist && w.cat.record.assist.flooring==="plane", "stamp rides the record from the stored-failure accept");
+  ok(w.cat.record.state==="done", "record completes after accept: "+w.cat.record.state+" "+(w.cat.record.dbg||""));
+  w.renderCatFlow(w.document.getElementById("flowCard"));
+  ok(/plane assist \(offered after locate failure, accepted by rep\)/.test(w.document.getElementById("flowCard").innerHTML),
+     "rep sees the stamp note on the finish card");
+  w.LS.role=null; w.finished=false; w.fetch = oldFetchB;
+
+  // ---- WATCHDOG: past the named window the record reads stuck + re-triggers ----
+  w.cat.record={state:"queued",url:null,notRendered:[],dbg:"",errors:[],pulse:Date.now()-w.RENDER_STUCK_MS-1000};
+  w.finished=true; w.cur=0; w.LS.role="rep";
+  w.renderCatFlow(w.document.getElementById("flowCard"));
+  var sh = w.document.getElementById("flowCard").innerHTML;
+  ok(/stuck/i.test(sh) && /Re-trigger render/.test(sh), "record queued past the window surfaces stuck + re-trigger");
+  ok(!/building — masked edits/.test(sh), "stuck record never reads as healthy building");
+  w.catRecordRetrigger();
+  await waitIdle(); await sleep(200);
+  ok(w.cat.record.state!=="queued", "re-trigger clears the stuck queue → "+w.cat.record.state);
+  // a fresh queued record inside the window still reads as building
+  w.cat.record={state:"queued",url:null,notRendered:[],dbg:"",errors:[],pulse:Date.now()};
+  w.renderCatFlow(w.document.getElementById("flowCard"));
+  var bh = w.document.getElementById("flowCard").innerHTML;
+  ok(/building — masked edits in progress/.test(bh) && !/Re-trigger render/.test(bh), "in-window queued record still reads building, no false stuck");
+  w.cat.record={state:"idle",url:null,notRendered:[],dbg:"",errors:[]};
+  w.finished=false; w.LS.role=null;
+
+  // ---- PROVIDER ERROR: the reason lands in the record state, never an empty queue ----
+  w.cat.record={state:"idle",url:null,notRendered:[],dbg:"",errors:[]};
+  w.cat.masks={}; w.cat.xforms={}; w.cat.locate=null; w.cat.floorAssist=null;
+  const oldFetchC = w.fetch;
+  w.fetch = function(url,opts){
+    const b = opts&&opts.body?JSON.parse(opts.body):{};
+    if(String(url).startsWith("/api/render") && b.record)
+      return Promise.resolve({ok:false,status:502,json:()=>Promise.resolve({error:"the render provider is out of credits"})});
+    return oldFetchC(url,opts);
+  };
+  w.runRecordRender();
+  await waitIdle(); await sleep(200);
+  ok(w.cat.record.state==="failed", "provider error fails the record — never parks at queued");
+  ok(/out of credits/.test((w.cat.record.errors||[]).join(" ")) || /out of credits/.test(w.cat.record.dbg||""),
+     "plain-words provider reason on the record: "+(w.cat.record.dbg||""));
+  ok(w.cat.record.state!=="queued" && !(w.cat.record.dbg||"").match(/^\s*$/), "no empty dbg, no eternal queue");
+  ok(!w.cat.floorAssist, "provider error is not a locate failure — no assist offer");
+  w.fetch = oldFetchC;
+
   // ---- generator untouched ----
   w.setTrade("generator");
   const catBefore = w.cat;

@@ -3138,9 +3138,14 @@ function maybeRenderOption(i){
   if(isCustomerView()) return;              /* rep drives the walk — renders fire there */
   var c = ensureCat(); var opt = c.options[i]; if(!opt) return;
   var r = opt.render || (opt.render = {state:"idle"});
+  /* a queued option render with a dead chain (restored record, lost poll)
+     gets one honest retry — never parked at "queued" forever */
+  if(r.state==="queued" && optRenderStuck(r)){
+    r.state="idle"; r.url=null; r.req=null; r.polls=0; delete r.queuedAt;
+  }
   if(r.state!=="idle") return;
   var shell = catShellPhoto(); if(!shell){ r.state="failed"; return; }
-  r.state = "queued"; r.scopeV = c.scopeV||0; queueState();
+  r.state = "queued"; r.scopeV = c.scopeV||0; r.queuedAt = Date.now(); queueState();
   if(typeof fetch!=="function"){ r.state="failed"; r.submitError=true; queueState(); return; }
   /* queued may only mean a real request is in flight — a submit that
      can't complete flips to failed words within the timeout, never parks */
@@ -3342,14 +3347,29 @@ function queuePoll(req, cb){
             .then(function(r){ return r.json(); })
             .then(function(j2){ cb(null, j2); })
             .catch(function(){ cb("result fetch err"); });
-        } else if(j.status==="FAILED") cb("fal FAILED");
+        } else if(j.status==="FAILED") cb("the render provider reported the job failed");
         else setTimeout(tick, 4000);
       }).catch(function(){ setTimeout(tick, 6000); });
   })();
 }
+/* a submit that can never answer must not park the chain — bounded wait,
+   and a provider error body comes back as {error} so the reason lands in
+   the record state in plain words instead of an empty dbg */
+var REC_SUBMIT_MS = 30000;
 function recSubmit(url, payload){
-  return fetch(url, {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(payload)})
-    .then(function(r){ return r.json(); });
+  var ctl = (typeof AbortController!=="undefined") ? new AbortController() : null;
+  var to = ctl ? setTimeout(function(){ ctl.abort(); }, REC_SUBMIT_MS) : null;
+  return fetch(url, {method:"POST", headers:{"content-type":"application/json"}, signal:ctl?ctl.signal:undefined, body:JSON.stringify(payload)})
+    .then(function(r){
+      return r.json().then(function(j){
+        if(to) clearTimeout(to);
+        /* an HTTP-level refusal with no error field still names its reason —
+           never an empty dbg */
+        if(!r.ok && !(j && j.error)) return {error:"the render provider rejected the request ("+r.status+")"};
+        return j;
+      });
+    })
+    .catch(function(e){ if(to) clearTimeout(to); return {error:"submit failed: "+(e&&e.message||e)}; });
 }
 /* locate element boxes once per record — VLM over the shell */
 function ensureCatLocate(cb){
@@ -3365,6 +3385,8 @@ function ensureCatLocate(cb){
      the shell's 0-1000 grid; the record render never sees the close-up */
   var ref = catCloseupPhoto() || undefined;
   recSubmit("/api/locate", {image:shell, targets:targets, ref:ref}).then(function(j){
+    var jerr = j && (j.error || j.detail);
+    if(jerr){ c.locate = {boxes:{}, err:String(jerr)}; var pe=c.locatePending; c.locatePending=null; pe.forEach(function(f){f({});}); queueState(); return; }
     var text = j && (j.output || j.text || "");
     var boxes = {};
     var m = String(text||"").match(/\{[\s\S]*\}/);
@@ -3473,7 +3495,7 @@ function ensureStepMask(step, shell, cb){
       var b = boxes[t] || boxes[t.toLowerCase()];
       if(b && b.length===4) found.push(b);
     });
-    if(!found.length){ fail("no-region","locate found no box for "+step.targets.join("/")); return; }
+    if(!found.length){ fail("no-region","locate found no box for "+step.targets.join("/")+(c.locate&&c.locate.err?" ("+c.locate.err+")":"")); return; }
     var box;
     if(found.length===1) box = found[0];
     else{
@@ -3512,7 +3534,7 @@ function ensureStepMask(step, shell, cb){
         fail("box-too-small","located region too small to mask",{box:px}); return;
       }
       recSubmit("/api/segment", {image:shell, box:px}).then(function(j){
-        if(!j || !j.request_id){ fail("segment-failed","segment submit returned no request_id"); return; }
+        if(!j || !j.request_id){ fail("segment-failed",(j&&j.error)||"segment submit returned no request_id"); return; }
         queuePoll(j, function(err, res){
           var mm = null, perr = err;
           if(!err && res){
@@ -3557,7 +3579,7 @@ function ensureElementTransform(step, shell, cb){
     cbs.forEach(function(f){ f(url, why); });
   }
   recSubmit("/api/render", {image:shell, prompt:recTransformPrompt(step), record:step.id}).then(function(j){
-    if(!j || !j.request_id){ done(null,"transform submit returned no request_id"); return; }
+    if(!j || !j.request_id){ done(null,(j&&j.error)||"transform submit returned no request_id"); return; }
     queuePoll(j, function(err, res){
       var url = res && res.images && res.images[0] && res.images[0].url;
       if(err || !url){ done(null, err||"transform returned no image"); return; }
@@ -3595,8 +3617,13 @@ function runRecordRender(){
   if(!steps.length){ rec.state="failed"; rec.dbg="nothing scoped to mask"; queueState(); return; }
   var shell = catShellPhoto(); if(!shell){ rec.state="failed"; rec.dbg="no shell photo"; queueState(); return; }
   rec.state="queued"; rec.scopeV=c.scopeV||0; rec.notRendered=[]; rec.errors=[];
+  rec.queuedAt=Date.now(); rec.pulse=Date.now();
   rec.__scoped = steps.map(function(s){return s.id;});
+  /* a re-trigger or assist-accept restarts the chain — the run token keeps
+     a superseded chain from landing its stale assemble over the new one */
+  var run = (rec.__run = (rec.__run||0)+1);
   queueState();
+  recordWatchdog();
   var failed = {};   /* step.id → reason */
   var ready = [];    /* {step, maskPng, xurl} in completion order */
   var MUST_HOLD = {kitchen:["flooring","cabinets","counters","backsplash"], bathroom:["flooring","tile","vanity"]};
@@ -3604,11 +3631,13 @@ function runRecordRender(){
      that made it, in CAT_RECORD order */
   var queue = steps.slice(), k = 0;
   (function next(){
+    if(rec.__run!==run) return;   /* superseded by a re-trigger — stop quietly */
     if(k>=queue.length){ assemble(); return; }
     var step = queue[k++];
     /* scope moved mid-chain — stop; the record render for the new scope
        starts fresh on the next options render */
     if((rec.scopeV||0)!==(ensureCat().scopeV||0)){ rec.state="idle"; rec.dbg="stale scope"; queueState(); return; }
+    rec.pulse=Date.now();
     ensureStepMask(step, shell, function(maskPng, why){
       if(!maskPng){ failed[step.id]=why||"no usable mask"; next(); return; }
       ensureElementTransform(step, shell, function(xurl, xerr){
@@ -3628,6 +3657,7 @@ function runRecordRender(){
     ready.sort(function(a,b){ return (order[a.step.id]||0)-(order[b.step.id]||0); });
     var items = ready.map(function(r){ return {step:r.step, maskPng:r.maskPng, xurl:r.xurl}; });
     assembleRecord(shell, items, function(outUrl, aerr){
+      if(rec.__run!==run) return;   /* superseded mid-composite — never land stale */
       if((rec.scopeV||0)!==(ensureCat().scopeV||0)){ rec.state="idle"; rec.dbg="stale scope"; queueState(); return; }
       var scopedIds = {}; (rec.__scoped||[]).forEach(function(id){ scopedIds[id]=1; });
       var notR = Object.keys(failed);
@@ -3640,7 +3670,7 @@ function runRecordRender(){
       var must = (MUST_HOLD[trade]||[]).filter(function(id){ return scopedIds[id]; });
       var failedMust = must.filter(function(id){ return failed[id]; });
       if(scopedN && notR.length===scopedN){
-        rec.state="failed"; rec.dbg="no scoped element could be rendered"; rec.url=outUrl||shell;
+        rec.state="failed"; rec.dbg="no scoped element could be rendered — "+Object.keys(failed).slice(0,3).map(function(id){return failed[id];}).join("; "); rec.url=outUrl||shell;
       } else if(aerr || failedMust.length){
         rec.state="failed"; rec.dbg=aerr || ("must-hold elements not rendered: "+failedMust.join(", ")); rec.url=outUrl||shell;
       } else {
@@ -3654,15 +3684,60 @@ function runRecordRender(){
         rec.assist = rec.assist||{}; rec.assist.flooring="plane";
       } else if(rec.assist) delete rec.assist.flooring;
       delete rec.__scoped;
+      delete rec.queuedAt; delete rec.pulse;
       queueState(); renderFlow(); renderDiagram();
     });
   }
+}
+/* the watchdog — a record render that makes no progress inside the named
+   window is STUCK, never silently queued. The finish card says what is
+   stuck, since when, and offers the one action that clears it. */
+var RENDER_STUCK_MS = 10*60*1000;
+function recStuck(rec){
+  /* queued with no pulse = a dead chain (a record queued before the
+     watchdog existed, or a session that never came back) — nothing is
+     left running that could finish it, so it is already stuck */
+  if(!rec || rec.state!=="queued") return false;
+  if(!rec.pulse) return true;
+  return (Date.now()-rec.pulse)>RENDER_STUCK_MS;
+}
+function recStuckSince(rec){
+  var t = rec && (rec.pulse || rec.queuedAt);
+  return t ? new Date(t).toLocaleTimeString() : "";
+}
+/* option renders share the same law — a queued render whose chain is dead
+   is stuck, and the options step retries it once on view */
+function optRenderStuck(r){
+  return !!(r && r.state==="queued" && (!r.queuedAt || (Date.now()-r.queuedAt)>RENDER_STUCK_MS));
+}
+function recordWatchdog(){
+  var r = (ensureCat()||{}).record;
+  if(!(r && r.state==="queued")) return;
+  /* wake when the pulse is about to go stale, not a fixed window late */
+  var wait = RENDER_STUCK_MS;
+  if(r.pulse){ var left = RENDER_STUCK_MS-(Date.now()-r.pulse); if(left>0 && left<wait) wait = left+500; }
+  setTimeout(function(){
+    var r2 = (ensureCat()||{}).record;
+    if(r2 && r2.state==="queued"){
+      if(recStuck(r2)){ renderFlow(); renderDiagram(); }
+      recordWatchdog();
+    }
+  }, wait);
+}
+function catRecordRetrigger(){
+  var c = ensureCat(); var rec = c.record;
+  if(rec){ rec.state="idle"; rec.url=null; rec.notRendered=[]; rec.errors=[]; rec.dbg="re-triggered by rep"; delete rec.queuedAt; delete rec.pulse; queueState(); }
+  markSessionEdit(); runRecordRender();
+  renderFlow(); renderDiagram(); renderSummary();
 }
 
 /* rep-facing record-render status — machinery words stay rep-side only */
 function recStatusText(rec){
   if(!rec || rec.state==="idle") return "queued";
-  if(rec.state==="queued") return "building — masked edits in progress";
+  if(rec.state==="queued"){
+    if(recStuck(rec)) return "stuck — no progress since "+(recStuckSince(rec)||"it was queued")+" — re-trigger below";
+    return "building — masked edits in progress";
+  }
   if(rec.state==="done") return "done"+(rec.notRendered&&rec.notRendered.length?" — not rendered: "+rec.notRendered.join(", "):"");
   return "not rendered"+(rec.dbg?" ("+rec.dbg+")":"");
 }
@@ -3679,13 +3754,22 @@ function optVisionPic(opt){
 /* flooring plane assist — the offer exists only after the honest path
    failed small-box; accepting re-runs the record with the assisted mask,
    declining leaves the failure exactly as it was */
+/* the stored mask IS the record of an honest locate failure — a flooring
+   mask that already reads box-too-small / no usable mask earns the assist
+   offer on open; no fresh render has to fail again */
+function catFloorMaskFailed(c){
+  var m = c && c.masks && c.masks.flooring;
+  return !!(m && m.status && m.status!=="ok" && (m.status==="box-too-small" || m.status==="mask-unusable"));
+}
 function catFloorAssistAccept(){
   var c = ensureCat(); var fa = c.floorAssist;
   if(!fa || fa.status!=="offered") return;
   fa.status="accepted"; fa.ts=Date.now();
   c.masks = c.masks||{}; delete c.masks.flooring;   /* re-segment flooring only — every other mask and transform stays cached */
   var rec = c.record;
-  if(rec && rec.state!=="queued"){ rec.state="idle"; rec.url=null; rec.notRendered=[]; rec.errors=[]; rec.dbg=""; }
+  /* accept always re-runs the record — including a stuck-queued one (the
+     JF5AX6 case); the run token keeps a superseded chain from landing */
+  if(rec){ rec.state="idle"; rec.url=null; rec.notRendered=[]; rec.errors=[]; rec.dbg=""; delete rec.queuedAt; delete rec.pulse; }
   markSessionEdit(); queueState(); runRecordRender();
   renderCatFlow(document.getElementById("flowCard")); renderSummary();
 }
@@ -4191,7 +4275,7 @@ function renderCatFinish(card){
       ? (optRecordPic(opt) || ((r.state==="done"&&r.url)?r.url:shell))
       : ((r.state==="done" && r.url) ? r.url : shell);
     var tag = r.state==="done" ? opt.name+(opt.finalist?" — finalist":"")
-      : r.state==="queued" ? opt.name+" — rendering…"
+      : r.state==="queued" ? opt.name+(optRenderStuck(r)?" — render stuck; back to options retries it":" — rendering…")
       : r.state==="failed" ? opt.name+(r.submitError?" — render couldn't be sent; the scope and estimate still stand":" — render didn't come through; the scope and estimate still stand")
       : opt.name+" — render not started";
     var est = estForView(opt);
@@ -4210,9 +4294,26 @@ function renderCatFinish(card){
     box += '<div class="cat-sub" style="margin-top:14px"><b>Record render</b> — the masked-edit picture the quote stands on (shared by all three options):<br>'+recStatusText(c.record)+'</div>';
     if(c.record&&c.record.errors&&c.record.errors.length)
       box += '<div class="cat-sub" style="margin-top:4px">Element errors:<br>'+c.record.errors.map(escH).join("<br>")+'</div>';
+    /* a queued record with a dead chain says so in plain words and carries
+       the one action that clears it — never sits silent */
+    if(c.record && recStuck(c.record)){
+      box += '<div class="cat-sub" style="margin-top:6px">Render stuck — no progress since '+(recStuckSince(c.record)||"it was queued")+'. <button class="btn" id="recRetrigger" style="padding:4px 10px;font-size:12.5px">Re-trigger render</button></div>';
+    }
+    if(c.record && c.record.state==="queued") recordWatchdog();
+    var floorScoped = catRecordSteps().some(function(s){ return s.id==="flooring"; });
+    var ec = ensureCat();
+    /* stored-failure assist — the mask record already says flooring failed
+       honestly (box-too-small / no usable mask), so the offer mints on
+       open without needing a fresh render to fail again */
+    if(!ec.floorAssist && floorScoped && catFloorMaskFailed(ec)){
+      ec.floorAssist = {status:"offered", stored:true, ts:Date.now()};
+      queueState();
+    }
     /* plane-assist offer — rep-side only, only after the honest path
-       failed flooring small-box; the rep chooses, never the app */
-    if(c.floorAssist && c.floorAssist.status==="offered" && c.record && (c.record.notRendered||[]).indexOf("flooring")>=0){
+       failed flooring small-box (live or stored); the rep chooses,
+       never the app */
+    if(ec.floorAssist && ec.floorAssist.status==="offered" && floorScoped &&
+       (catFloorMaskFailed(ec) || (ec.record && (ec.record.notRendered||[]).indexOf("flooring")>=0))){
       box += '<div class="cat-sub" style="margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px">'+
         '<b>Flooring couldn\'t be located well enough in this photo.</b> Use plane assist? It extends the flooring region downward from the located area to the bottom of the photo — never up into the cabinets.<br>'+
         '<div class="qnav" style="margin-top:8px"><button class="btn" id="assistUse">Use plane assist</button>'+
@@ -4267,6 +4368,9 @@ function renderCatFinish(card){
   if(au) au.addEventListener("click", catFloorAssistAccept);
   var ar = document.getElementById("assistRetake");
   if(ar) ar.addEventListener("click", catFloorAssistDecline);
+  /* stuck record render — the one action that clears it */
+  var rr = document.getElementById("recRetrigger");
+  if(rr) rr.addEventListener("click", catRecordRetrigger);
   /* wire the admin handlers onto the painted elements */
   if(!isCustomerView()) wireSoloAdmin(card, cat||ensureCat());
   /* rep landing here cold still gets the record chain fired */
