@@ -824,7 +824,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
 
       <section class="card" id="summaryCard">
         <h2>What's in this build</h2>
-        <p class="sub">This list builds itself as the questions get answered — tap any answered line to go back and change it.</p>
+        <p class="sub" id="incSub">Every answered line, in the order it was asked.</p>
         <div class="count-row">
           <div class="count-box"><div class="n" id="countPieces">0</div><div class="l">Pieces in</div></div>
           <div class="count-box"><div class="n mono" id="countKw">—</div><div class="l">Generator</div></div>
@@ -3786,6 +3786,9 @@ function catHead(s, extra){
     '<p class="qtext">'+s.q+'</p>'+(extra||'');
 }
 function catNav(back, next){
+  /* the customer is a viewer — the rep drives. No walk navigation paints
+     on the customer surface, and catBack/catNext refuse it regardless */
+  if(isCustomerView()) return "";
   return '<div class="qnav"><button class="btn" id="qBack" '+(back?"":"disabled")+'>← Back</button>'+
     '<span class="spacer"></span><button class="btn primary" id="qNext">'+next+'</button></div>';
 }
@@ -3813,13 +3816,12 @@ function renderCatZip(card, s){
   zin.addEventListener("input", function(){ var v=zin.value.trim(); if(v)A.zip=v; else delete A.zip; queueState(); renderSummary(); zn_(); });
   zin.addEventListener("keydown", function(e){ if(e.key==="Enter"&&A.zip) catNext(); });
   box.querySelector("#zipSave").addEventListener("click", function(){ if(A.zip) catNext(); else zin.focus(); });
-  card.querySelector("#qBack").addEventListener("click", function(){ if(cur>0){ markSessionEdit(); cur--; renderCatFlow(card); } });
-  card.querySelector("#qNext").addEventListener("click", function(){ if(A.zip) catNext(); });
-  card.querySelector("#qNext").disabled = !A.zip;
+  var zqB = card.querySelector("#qBack"); if(zqB) zqB.addEventListener("click", function(){ if(cur>0){ markSessionEdit(); cur--; renderCatFlow(card); } });
+  var zqN = card.querySelector("#qNext"); if(zqN){ zqN.addEventListener("click", function(){ if(A.zip) catNext(); }); zqN.disabled = !A.zip; }
   zn_();
 }
-function catNext(){ if(cur>=catSteps().length-1){ finished=true; renderCatFlow(document.getElementById("flowCard")); renderSummary(); document.getElementById("flowCard").scrollIntoView({behavior:"smooth",block:"nearest"}); } else { cur++; renderCatFlow(document.getElementById("flowCard")); } renderDiagram(); }
-function catBack(card){ if(cur>0){ markSessionEdit(); cur--; renderCatFlow(card); } }
+function catNext(){ if(isCustomerView()) return; if(cur>=catSteps().length-1){ finished=true; renderCatFlow(document.getElementById("flowCard")); renderSummary(); document.getElementById("flowCard").scrollIntoView({behavior:"smooth",block:"nearest"}); } else { cur++; renderCatFlow(document.getElementById("flowCard")); } renderDiagram(); }
+function catBack(card){ if(isCustomerView()) return; if(cur>0){ markSessionEdit(); cur--; renderCatFlow(card); } }
 function renderCatPhotos(card, s){
   var c = ensureCat();
   var shots = CAT_SHOTS[trade]||[];
@@ -3838,8 +3840,8 @@ function renderCatPhotos(card, s){
   box.innerHTML = h + '<div class="note" style="margin-top:10px">Photos land on the rep\'s screen the moment they\'re taken — nothing leaves this device except into the shared build.</div>';
   box.querySelectorAll("[data-shot]").forEach(function(b){ b.addEventListener("click", function(){ catShoot(shots[+b.dataset.shot]); }); });
   box.querySelectorAll("[data-lib]").forEach(function(b){ b.addEventListener("click", function(){ catPickLib(shots[+b.dataset.lib]); }); });
-  card.querySelector("#qBack").addEventListener("click", function(){ catBack(card); });
-  var nx = card.querySelector("#qNext"); nx.disabled = !wide; nx.addEventListener("click", catNext);
+  var pqB = card.querySelector("#qBack"); if(pqB) pqB.addEventListener("click", function(){ catBack(card); });
+  var pqN = card.querySelector("#qNext"); if(pqN){ pqN.disabled = !wide; pqN.addEventListener("click", catNext); }
 }
 var catPendingShot = null;
 function catShoot(sh){
@@ -3910,6 +3912,7 @@ function renderCatScope(card, s){
   /* `sel` is the pick value — naming it `cur` shadowed the step index and
      disabled Back on every answered scope step (the Extras dead-end) */
   var sel = c.scope[it.id];
+  var custView = isCustomerView();   /* viewer-locked: chips disabled, source row rep-only */
   var sub = it.sub ? ' <span class="carryflag">includes plumbing rough-in</span>' : "";
   card.innerHTML = catHead(s, '<p class="qhelp">Pick what the scope covers — plain choices, and the estimate prices from these, never from the photo.'+sub+'</p>')+
     '<div id="qBody"></div>'+catNav(cur>0,"Next →");
@@ -3919,17 +3922,19 @@ function renderCatScope(card, s){
   var chips = it.multi
     ? '<div class="chips">'+it.opts.map(function(o){
         var on = Array.isArray(sel) && sel.indexOf(o)>=0;
-        return '<button data-v="'+q(o)+'" class="'+(on?"active":"")+'">'+escH(o)+'</button>';
+        return '<button data-v="'+q(o)+'" class="'+(on?"active":"")+'"'+(custView?" disabled":"")+'>'+escH(o)+'</button>';
       }).join("")+'</div>'+
-      '<div class="note" style="margin-top:8px">Any number — tap to add or remove. None is a fine answer.</div>'
+      (custView?"":'<div class="note" style="margin-top:8px">Any number — tap to add or remove. None is a fine answer.</div>')
     : '<div class="chips">'+it.opts.map(function(o){
-        return '<button data-v="'+q(o)+'" class="'+(o===sel?"active":"")+'">'+escH(o)+'</button>';
+        return '<button data-v="'+q(o)+'" class="'+(o===sel?"active":"")+'"'+(custView?" disabled":"")+'>'+escH(o)+'</button>';
       }).join("")+'</div>';
   /* fixture groups and appliances carry a product SOURCE — photo and/or
      link — that rides on the record with the pick; customer product
-     submissions land here once the rep confirms them */
+     submissions land here once the rep confirms them. Rep-side control:
+     never painted on the customer surface, and picks are viewer-locked —
+     the rep drives the walk */
   var srcRow = "";
-  if(it.fx || it.id==="appliances"){
+  if(!custView && (it.fx || it.id==="appliances")){
     var ps = (c.pickSrc||{})[it.id]||{};
     srcRow = '<div style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px">'+
       '<div class="opt-label" style="margin:0 0 6px">Product source</div>'+
@@ -3944,6 +3949,7 @@ function renderCatScope(card, s){
     '<div class="note" style="margin-top:10px">Not sure yet? '+(isCustomerView()?"Tell your rep — it goes on the still-needed list.":"Skip it — it lands on the still-needed list like any open item.")+'</div>';
   box.querySelectorAll("button[data-v]").forEach(function(b){
     b.addEventListener("click", function(){
+      if(custView) return;   /* viewer-locked — refused, not merely hidden */
       if(it.multi){
         var arr = Array.isArray(c.scope[it.id]) ? c.scope[it.id].slice() : [];
         var ix = arr.indexOf(b.dataset.v);
@@ -3969,10 +3975,9 @@ function renderCatScope(card, s){
       renderCatFlow(card);
     });
   });
-  card.querySelector("#qBack").addEventListener("click", function(){ catBack(card); });
+  var sqB = card.querySelector("#qBack"); if(sqB) sqB.addEventListener("click", function(){ catBack(card); });
   var nx = card.querySelector("#qNext");
-  nx.disabled = it.multi ? false : !sel;
-  nx.addEventListener("click", catNext);
+  if(nx){ nx.disabled = it.multi ? false : !sel; nx.addEventListener("click", catNext); }
   if(!isCustomerView() && !sel && !it.multi){
     var sk = document.createElement("button"); sk.className="btn"; sk.textContent="Skip";
     sk.addEventListener("click", function(){ c.skipped[it.id]=true; catInvalidateOptions(); queueState(); renderSummary(); catNext(); });
@@ -4013,8 +4018,8 @@ function renderCatItems(card, s){
     queueState(); renderCatFlow(card); renderSummary();
   });
   renderInspireBox(box.querySelector("#inspBody"), card);
-  card.querySelector("#qBack").addEventListener("click", function(){ catBack(card); });
-  card.querySelector("#qNext").addEventListener("click", catNext);
+  var iqB = card.querySelector("#qBack"); if(iqB) iqB.addEventListener("click", function(){ catBack(card); });
+  var iqN = card.querySelector("#qNext"); if(iqN) iqN.addEventListener("click", catNext);
 }
 /* ---- Door B: inspiration photo → proposed finish picks → confirm ----
    The photo proposes; the scope disposes. Picks live on cat.inspire until
@@ -4198,9 +4203,9 @@ function renderCatOptions(card, s){
       '</div>';
   });
   card.innerHTML = html+'<div id="qBody">'+box+'</div>'+
-    '<div class="qnav"><button class="btn" id="qBack">← Back</button><span class="spacer"></span>'+
-    (isCustomerView()?"":'<button class="btn" id="sendFin" '+(c.options.some(function(o){return o.finalist;})?"":"disabled")+'>Send finalists</button>')+
-    '<button class="btn primary" id="qNext">Finish →</button></div>'+
+    (isCustomerView()?"":'<div class="qnav"><button class="btn" id="qBack">← Back</button><span class="spacer"></span>'+
+    '<button class="btn" id="sendFin" '+(c.options.some(function(o){return o.finalist;})?"":"disabled")+'>Send finalists</button>'+
+    '<button class="btn primary" id="qNext">Finish →</button></div>')+
     '<div id="sendNote"></div>';
   /* fire renders for options the rep is looking at — async, never blocking */
   c.options.forEach(function(opt,i){
@@ -4253,8 +4258,8 @@ function renderCatOptions(card, s){
     queueState(); renderCatFlow(card); renderSummary(); buzz(12);
     document.getElementById("sendNote").innerHTML = '<div class="note"><b>Finalists sent.</b> The package — renders + itemized estimates for the marked options — is on the record and in the customer\'s share.</div>';
   });
-  card.querySelector("#qBack").addEventListener("click", function(){ catBack(card); });
-  card.querySelector("#qNext").addEventListener("click", function(){ catNext(); });
+  var oqB = card.querySelector("#qBack"); if(oqB) oqB.addEventListener("click", function(){ catBack(card); });
+  var oqN = card.querySelector("#qNext"); if(oqN) oqN.addEventListener("click", function(){ catNext(); });
 }
 function buildSubSpec(opt){
   var c = ensureCat(); var lines = [];
@@ -4337,8 +4342,8 @@ function renderCatFinish(card){
     '<p class="qtext">That\'s the '+tradeName(trade).toLowerCase()+' build.</p>'+
     '<p class="qhelp">Photo, scope, three options with renders and itemized estimates — one record. The summary carries what the customer keeps; the rep sends the finalists from the options step.</p>'+
     '<div id="qBody">'+box+'</div>'+
-    '<div class="qnav"><button class="btn" id="qBack">← Back to options</button><span class="spacer"></span><button class="btn primary" id="fSheet">Open the build summary</button></div>';
-  card.querySelector("#qBack").addEventListener("click", function(){ markSessionEdit(); finished=false; cur=catSteps().length-1; renderCatFlow(card); });
+    '<div class="qnav">'+(isCustomerView()?"":'<button class="btn" id="qBack">← Back to options</button>')+'<span class="spacer"></span><button class="btn primary" id="fSheet">Open the build summary</button></div>';
+  var fqB = card.querySelector("#qBack"); if(fqB) fqB.addEventListener("click", function(){ markSessionEdit(); finished=false; cur=catSteps().length-1; renderCatFlow(card); });
   card.querySelector("#fSheet").addEventListener("click", openSheet);
   /* mask overlays — rep inspects exactly what the record render touched */
   var mb = document.getElementById("maskBox");
@@ -4416,12 +4421,12 @@ function catGotoStep(stepId){
 /* catalog summary bits for the sticky panel */
 function renderCatSummaryPanel(){
   var c = cat||{};
+  /* navigation is rep-side — customer/solo rows still show their answer
+     but carry no tappable affordance and no handler */
+  var canNav = !isCustomerView() && !isSoloView();
   var answeredN = Object.keys(c.scope||{}).length;
   var inc = document.getElementById("incList");
   if(inc){
-    /* navigation is rep-side — customer/solo rows still show their answer
-       but carry no tappable affordance and no handler */
-    var canNav = !isCustomerView() && !isSoloView();
     var rows = "";
     catScopeVisible().forEach(function(it){
       var done = !!c.scope[it.id], sk = !!(c.skipped&&c.skipped[it.id]);
@@ -4440,6 +4445,12 @@ function renderCatSummaryPanel(){
       li.addEventListener("click", function(){ catGotoStep(li.dataset.goto); });
     });
   }
+  /* the caption tells the truth for THIS view — the tap-to-change promise
+     is rep-side only; the customer list is a read-only summary */
+  var incSub = document.getElementById("incSub");
+  if(incSub) incSub.textContent = canNav
+    ? "This list builds itself as the questions get answered — tap any answered line to go back and change it."
+    : "Every answered line, in the order it was asked.";
   var cl = document.getElementById("countPieces"); if(cl) cl.textContent = answeredN;
   var ck = document.getElementById("countKw"); if(ck) ck.textContent = (c.options||[]).filter(function(o){return o.est&&!o.est.pending;}).length+" priced";
   var ch = document.getElementById("countKwh"); if(ch) ch.textContent = (c.custItems||[]).length+" added";

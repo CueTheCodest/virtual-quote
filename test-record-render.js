@@ -423,6 +423,47 @@ function kitchenScope(){ return {flooring:"LVP", cabinets:"Painted white", cabin
   w.LS.role="rep";
   w.finished=false; w.cur=0; w.LS.role=null;
 
+  // ---- CUSTOMER VIEW: no rep navigation paints; nothing moves shared state ----
+  w.setTrade("kitchen"); w.ensureCat();
+  w.cat.photos=[{kind:"wide",data:"data:image/jpeg;base64,SHELL5"}];
+  Object.assign(w.cat.scope, kitchenScope());
+  w.cat.options=[]; w.cat.custItems=[];
+  w.finished=false; w.cur=0; w.LS.role="customer";
+  var cidx=-1; w.catSteps().forEach(function(s,i){ if(s.id==="scope:fxFaucetFinish") cidx=i; });
+  w.cur=cidx;
+  w.renderCatFlow(w.document.getElementById("flowCard"));
+  var cvhtml = w.document.getElementById("flowCard").innerHTML;
+  ok(!/← Back|Finish →|Next →|See the options/.test(cvhtml), "customer scope step: no walk navigation painted");
+  var cchip = w.document.querySelector("#flowCard button[data-v='Brushed nickel']");
+  ok(!!cchip && cchip.disabled===true, "customer scope chips disabled — honest viewer affordance, no dead tap");
+  cchip.click();
+  ok(w.cat.scope.fxFaucetFinish==="Matte black", "customer chip tap refused — scope value unmoved");
+  var oidx=-1; w.catSteps().forEach(function(s,i){ if(s.id==="options") oidx=i; });
+  w.cur=oidx; w.renderCatFlow(w.document.getElementById("flowCard"));
+  ok(!/← Back|Finish →/.test(w.document.getElementById("flowCard").innerHTML), "customer options step: no Back/Finish painted");
+  w.finished=true; w.cur=0; w.renderCatFlow(w.document.getElementById("flowCard"));
+  var fvhtml = w.document.getElementById("flowCard").innerHTML;
+  ok(!/Back to options/.test(fvhtml) && /Open the build summary/.test(fvhtml), "customer finish card: no Back, summary stays");
+  w.renderSummary();
+  var sub = w.document.getElementById("incSub");
+  ok(sub && !/tap any answered/i.test(sub.textContent), "customer build list: no tap-to-change caption");
+  ok(/Every answered line/.test(sub.textContent), "customer caption is the read-only truth: "+(sub&&sub.textContent));
+  /* a customer visit moves nothing — cur, finished, scope byte-identical */
+  var st1 = w.sessionState();
+  w.catNext(); w.catBack(w.document.getElementById("flowCard")); w.catGotoStep("scope:flooring");
+  var st2 = w.sessionState();
+  ok(st2.cur===st1.cur && st2.finished===st1.finished, "customer nav handlers refused — cur/finished unmoved");
+  ok(JSON.stringify(st2.cat&&st2.cat.scope)===JSON.stringify(st1.cat&&st1.cat.scope), "customer visit leaves scope byte-identical");
+  /* rep view of the SAME record: navigation fully intact */
+  w.LS.role="rep"; w.finished=false; w.cur=cidx;
+  w.renderCatFlow(w.document.getElementById("flowCard")); w.renderSummary();
+  var rchip = w.document.querySelector("#flowCard button[data-v='Brushed nickel']");
+  ok(!!rchip && rchip.disabled!==true, "rep chips stay live");
+  w.finished=true; w.renderCatFlow(w.document.getElementById("flowCard"));
+  ok(/← Back to options/.test(w.document.getElementById("flowCard").innerHTML), "rep finish card keeps Back to options");
+  ok(/tap any answered line/.test(w.document.getElementById("incSub").textContent), "rep keeps the tap-to-change caption");
+  w.finished=false; w.cur=0; w.LS.role=null;
+
   // ---- generator untouched ----
   w.setTrade("generator");
   const catBefore = w.cat;
