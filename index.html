@@ -236,6 +236,9 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
 .livebar input{flex:1 1 220px;min-height:40px;border:2px solid var(--line);border-radius:10px;background:var(--surface2);color:var(--ink);font:inherit;font-size:13px;padding:8px 11px}
 .livebar .btn{padding:8px 12px;font-size:13px}
 .livebar .lnote{color:var(--muted);font-size:12.5px;flex-basis:100%}
+.sess-newsess{flex-basis:100%;background:none;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font:inherit;font-size:12.5px;padding:8px 12px;text-align:left;cursor:pointer}
+.sess-newsess b{display:block;color:var(--ink);font-size:13px}
+.sess-newsess span{display:block;margin-top:2px}
 @media (prefers-reduced-motion: reduce){.live-dot{animation:none}}
 
 /* ---------- join cover ---------- */
@@ -367,7 +370,16 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
     <button class="btn" id="liveCopy">Copy link</button>
     <button class="btn" id="liveRejoin" hidden>Rejoin</button>
     <button class="btn" id="liveLeave">Leave</button>
+    <button class="sess-newsess" id="liveNewSess" type="button" hidden>
+      <b>Start new session</b>
+      <span>Archives this build and starts fresh.</span>
+    </button>
     <span class="lnote" id="liveNote"></span>
+    <div class="lnote" id="newSessBox" hidden>
+      This build is archived — kept and readable in your session history, never deleted. A new blank session starts, and this link stops opening the build.<br>
+      <button class="btn" id="newSessYes" style="margin-top:8px">Archive &amp; start fresh</button>
+      <button class="btn" id="newSessNo" style="margin-top:8px">Keep this build</button>
+    </div>
   </div>
 
   <!-- ============ DIAGRAM ============ -->
@@ -849,6 +861,10 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
     </button>
     <div class="sess-list" id="sessList"></div>
     <div class="sess-note" id="sessNote" hidden></div>
+    <div class="sess-note" id="reopenBox" hidden>
+      Reopen this build? It goes live again under its original link — the customer picks up right where they left off. If another build is live right now, it archives first (kept, never deleted).
+      <div class="qnav" style="margin-top:8px"><button class="btn" id="reopenYes">Reopen it</button><button class="btn" id="reopenNo">Never mind</button></div>
+    </div>
   </section>
 
   <section class="card sess-card closed" id="pbCard" hidden>
@@ -868,6 +884,14 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
     <div class="jc-code mono" id="jcCode"></div>
     <div class="jc-note" id="jcNote">Hang on — pulling up the shared build…</div>
     <a class="btn" id="jcBack" href="/" hidden>← Back to the start</a>
+  </div>
+</div>
+
+<div class="joincover" id="closedCover" hidden>
+  <div class="jc-card">
+    <div class="jc-title">This quote has ended</div>
+    <div class="jc-note">Your specialist has your work saved — reach out to them any time with questions.</div>
+    <a class="btn" href="/">← Back to the start</a>
   </div>
 </div>
 
@@ -1244,6 +1268,7 @@ function catScopeDefs(trade){
 }
 /* catalog editor — rep-side add, lands on the record, pickable at once */
 function catCatalogAdd(trade, groupId, label){
+  if(viewArchived()) return false;
   label = String(label==null?"":label).trim(); if(!label) return false;
   var grp = null;
   (FIXTURE_GROUPS[trade]||[]).forEach(function(g){ if(g.id===groupId) grp=g; });
@@ -1271,6 +1296,7 @@ function catCloseupPhoto(){
   return "";
 }
 function catCloseupPick(){
+  if(viewArchived()) return;
   var inp = document.createElement("input"); inp.type="file"; inp.accept="image/*";
   inp.addEventListener("change", function(){
     var f = inp.files && inp.files[0]; if(!f) return;
@@ -1299,6 +1325,7 @@ function catCloseupPick(){
 }
 /* pick source — product photo and/or link riding on the record with the pick */
 function catSetPickSrc(itemId, patch){
+  if(viewArchived()) return;
   var c = ensureCat(); c.pickSrc = c.pickSrc || {};
   var s = c.pickSrc[itemId] || (c.pickSrc[itemId]={});
   var empty = true;
@@ -1307,6 +1334,7 @@ function catSetPickSrc(itemId, patch){
   queueState();
 }
 function catPickSrcPhoto(itemId){
+  if(viewArchived()) return;
   var inp = document.createElement("input"); inp.type="file"; inp.accept="image/*";
   inp.addEventListener("change", function(){
     var f = inp.files && inp.files[0]; if(!f) return;
@@ -1362,6 +1390,7 @@ function catProductPick(itemId){
 }
 function catPropFind(id){ var c=ensureCat(); return (c.propPicks||[]).filter(function(p){return p.id===id;})[0]; }
 function catPropConfirm(id){
+  if(viewArchived()) return;
   var c = ensureCat(); var p = catPropFind(id);
   if(!p || p.status!=="proposed") return;
   p.status="confirmed"; p.decidedTs=Date.now();
@@ -1381,6 +1410,7 @@ function catPropConfirm(id){
   if(!c.record || c.record.state==="idle") runRecordRender();
 }
 function catPropDecline(id){
+  if(viewArchived()) return;
   var c = ensureCat(); var p = catPropFind(id);
   if(!p || p.status!=="proposed") return;
   p.status="declined"; p.decidedTs=Date.now();
@@ -1527,6 +1557,7 @@ var mode = "rehash";
 var cur = 0, outage = false, finished = false, cameFromPotp = false;
 var carriedGaps = [];   // gap labels carried from a POTP session into the virtual
 var custName = "";      // the customer's name — shared session state
+var reopened = null;    // host-history audit: {ts, by} — set when an archived build reopens
 var trade = "generator"; // the build's trade — shared session state
 var cat = null;          // catalog record (kitchen/bathroom) — shared session state
 var skipped = {};       // rep-skipped questions — still open items, never dropped
@@ -2826,6 +2857,7 @@ function paintMode(){
   document.getElementById("modeNote").innerHTML = modeNoteHTML(mode);
 }
 function setMode(m){
+  if(viewArchived()) return;   /* archived rooms are read-only — mode is record state */
   markSessionEdit();
   mode = m; finished = false;
   paintMode();
@@ -2858,6 +2890,7 @@ function updateOutageText(){
   }
 }
 document.getElementById("outageBtn").addEventListener("click", function(){
+  if(viewArchived()) return;
   outage = !outage;
   document.getElementById("stage").classList.toggle("outage", outage);
   document.getElementById("utilX").style.display = outage ? "" : "none";
@@ -2865,10 +2898,11 @@ document.getElementById("outageBtn").addEventListener("click", function(){
   queueState();
   renderDiagram();
 });
-function resetAll(){
+function wipeLocalBuild(){
+  LS.archivedView = false;
   A = {}; hard = {}; cur = 0; finished = false; cameFromPotp = false; carriedGaps = [];
   skipped = {}; inHome = false; photos = {}; meas = null; measDraft = null; measOpen = false;
-  custName = ""; nameEditOpen = false;
+  custName = ""; nameEditOpen = false; reopened = null;
   catPendingShot = null; catPendingItemPhoto = null;
   document.getElementById("nameCover").hidden = true;
   trade = "generator"; cat = null;
@@ -2877,6 +2911,9 @@ function resetAll(){
   document.getElementById("stage").classList.remove("outage");
   document.getElementById("utilX").style.display = "none";
   document.getElementById("outageBtn").textContent = "⚡ Simulate an outage";
+}
+function resetAll(){
+  wipeLocalBuild();
   /* a restarted walk is a NEW record — mint a fresh session code so the
      previous walk's record stays intact under its own code */
   if(LS.code && LS.role==="rep"){
@@ -3042,6 +3079,7 @@ function estForView(opt){
    it does NOT invalidate the record render. It stands until cleared or
    replaced — a later price-book load never silently overwrites it. */
 function catManualSet(i, lo, hi){
+  if(viewArchived()) return;
   var c = ensureCat(); var opt = c.options[i]; if(!opt) return;
   lo = parseFloat(lo); hi = parseFloat(hi);
   if(!(lo>0)) return;
@@ -3053,6 +3091,7 @@ function catManualSet(i, lo, hi){
   queueState(); renderCatFlow(document.getElementById("flowCard")); renderSummary();
 }
 function catManualClear(i){
+  if(viewArchived()) return;
   var c = ensureCat(); var opt = c.options[i]; if(!opt || !opt.manual) return;
   c.manualLog = c.manualLog||[];
   c.manualLog.push({opt:opt.id, action:"cleared", low:opt.manual.low, high:opt.manual.high, ts:Date.now()});
@@ -3135,6 +3174,7 @@ function renderPromptFor(opt){
     "Photorealistic magazine-quality interior photograph, same viewpoint. Apply every listed change fully — the finish level sets workmanship quality only and never limits, softens, or skips a listed change ("+hint+").";
 }
 function maybeRenderOption(i){
+  if(viewArchived()) return;
   if(isCustomerView()) return;              /* rep drives the walk — renders fire there */
   var c = ensureCat(); var opt = c.options[i]; if(!opt) return;
   var r = opt.render || (opt.render = {state:"idle"});
@@ -3608,6 +3648,7 @@ function assembleRecord(shell, items, cb){
    element+picks), deterministically composited under the masks. A
    single-pick change re-runs one transform and re-assembles. */
 function runRecordRender(){
+  if(viewArchived()) return;
   if(isCustomerView() && !isSoloView()) return;
   if(trade==="generator") return;
   var c = ensureCat();
@@ -3725,6 +3766,7 @@ function recordWatchdog(){
   }, wait);
 }
 function catRecordRetrigger(){
+  if(viewArchived()) return;
   var c = ensureCat(); var rec = c.record;
   if(rec){ rec.state="idle"; rec.url=null; rec.notRendered=[]; rec.errors=[]; rec.dbg="re-triggered by rep"; delete rec.queuedAt; delete rec.pulse; queueState(); }
   markSessionEdit(); runRecordRender();
@@ -3735,7 +3777,7 @@ function catRecordRetrigger(){
 function recStatusText(rec){
   if(!rec || rec.state==="idle") return "queued";
   if(rec.state==="queued"){
-    if(recStuck(rec)) return "stuck — no progress since "+(recStuckSince(rec)||"it was queued")+" — re-trigger below";
+    if(recStuck(rec)) return "stuck — no progress since "+(recStuckSince(rec)||"it was queued")+(viewArchived()?" — archived, read-only":" — re-trigger below");
     return "building — masked edits in progress";
   }
   if(rec.state==="done") return "done"+(rec.notRendered&&rec.notRendered.length?" — not rendered: "+rec.notRendered.join(", "):"");
@@ -3762,6 +3804,7 @@ function catFloorMaskFailed(c){
   return !!(m && m.status && m.status!=="ok" && (m.status==="box-too-small" || m.status==="mask-unusable"));
 }
 function catFloorAssistAccept(){
+  if(viewArchived()) return;
   var c = ensureCat(); var fa = c.floorAssist;
   if(!fa || fa.status!=="offered") return;
   fa.status="accepted"; fa.ts=Date.now();
@@ -3774,6 +3817,7 @@ function catFloorAssistAccept(){
   renderCatFlow(document.getElementById("flowCard")); renderSummary();
 }
 function catFloorAssistDecline(){
+  if(viewArchived()) return;
   var c = ensureCat();
   if(c.floorAssist && c.floorAssist.status==="offered"){ c.floorAssist.status="declined"; c.floorAssist.ts=Date.now(); }
   queueState(); renderCatFlow(document.getElementById("flowCard")); renderSummary();
@@ -3813,14 +3857,14 @@ function renderCatZip(card, s){
   box.innerHTML = '<div class="ziprow"><input id="zipIn" type="text" inputmode="numeric" autocomplete="postal-code" maxlength="10" spellcheck="false" placeholder="e.g. 77018" value="'+String(A.zip||"").replace(/"/g,"&quot;")+'"><button class="btn" id="zipSave" type="button">Set</button></div><div class="note" id="zipNote"></div>';
   var zin = box.querySelector("#zipIn"), zn = box.querySelector("#zipNote");
   function zn_(){ var v=zin.value.trim(); if(!v){zn.innerHTML="Five digits — the more exact, the better the match.";return;} var b=branchFor(v); zn.innerHTML=b?"<b>"+b+".</b> That's your branch.":(isCustomerView()?"That's outside our current service area — your local branch will take it from here.":"<b>Unmatched.</b> Outside GenPro / Suncoast / Never Dark coverage."); }
-  zin.addEventListener("input", function(){ var v=zin.value.trim(); if(v)A.zip=v; else delete A.zip; queueState(); renderSummary(); zn_(); });
+  zin.addEventListener("input", function(){ if(viewArchived()) return; var v=zin.value.trim(); if(v)A.zip=v; else delete A.zip; queueState(); renderSummary(); zn_(); });
   zin.addEventListener("keydown", function(e){ if(e.key==="Enter"&&A.zip) catNext(); });
   box.querySelector("#zipSave").addEventListener("click", function(){ if(A.zip) catNext(); else zin.focus(); });
   var zqB = card.querySelector("#qBack"); if(zqB) zqB.addEventListener("click", function(){ if(cur>0){ markSessionEdit(); cur--; renderCatFlow(card); } });
   var zqN = card.querySelector("#qNext"); if(zqN){ zqN.addEventListener("click", function(){ if(A.zip) catNext(); }); zqN.disabled = !A.zip; }
   zn_();
 }
-function catNext(){ if(isCustomerView()) return; if(cur>=catSteps().length-1){ finished=true; renderCatFlow(document.getElementById("flowCard")); renderSummary(); document.getElementById("flowCard").scrollIntoView({behavior:"smooth",block:"nearest"}); } else { cur++; renderCatFlow(document.getElementById("flowCard")); } renderDiagram(); }
+function catNext(){ if(isCustomerView()) return; if(cur>=catSteps().length-1){ if(viewArchived()) return; finished=true; renderCatFlow(document.getElementById("flowCard")); renderSummary(); document.getElementById("flowCard").scrollIntoView({behavior:"smooth",block:"nearest"}); } else { cur++; renderCatFlow(document.getElementById("flowCard")); } renderDiagram(); }
 function catBack(card){ if(isCustomerView()) return; if(cur>0){ markSessionEdit(); cur--; renderCatFlow(card); } }
 function renderCatPhotos(card, s){
   var c = ensureCat();
@@ -3830,12 +3874,13 @@ function renderCatPhotos(card, s){
     '<div id="qBody"></div>'+catNav(cur>0,"Next →");
   var box = card.querySelector("#qBody");
   var h = "";
+  var av = viewArchived();
   shots.forEach(function(sh, i){
     var got = c.photos.filter(function(p){return p.kind===sh.kind && p.label===sh.label;});
     h += '<div class="cat-shot"><div class="st">'+sh.label+'</div>'+
       (got.length?'<img src="'+got[got.length-1].data+'" alt="">':'<span style="color:var(--muted);font-size:12.5px">not yet</span>')+
-      '<button class="btn" data-shot="'+i+'">'+(got.length?"Retake":"Take photo")+'</button>'+
-      '<button class="btn" data-lib="'+i+'">Choose from library</button></div>';
+      (av?"":'<button class="btn" data-shot="'+i+'">'+(got.length?"Retake":"Take photo")+'</button>'+
+      '<button class="btn" data-lib="'+i+'">Choose from library</button>')+'</div>';
   });
   box.innerHTML = h + '<div class="note" style="margin-top:10px">Photos land on the rep\'s screen the moment they\'re taken — nothing leaves this device except into the shared build.</div>';
   box.querySelectorAll("[data-shot]").forEach(function(b){ b.addEventListener("click", function(){ catShoot(shots[+b.dataset.shot]); }); });
@@ -3845,11 +3890,13 @@ function renderCatPhotos(card, s){
 }
 var catPendingShot = null;
 function catShoot(sh){
+  if(viewArchived()) return;
   catPendingShot = sh;
   camStep = null;
   openCamSheet(sh.label+" — line it up and tap capture.");
 }
 function catPickLib(sh, useCam){
+  if(viewArchived()) return;
   catPendingShot = sh;
   var inp = document.createElement("input"); inp.type="file"; inp.accept="image/*";
   if(useCam) inp.setAttribute("capture","environment");
@@ -3862,6 +3909,7 @@ function catPickLib(sh, useCam){
   inp.click();
 }
 function catStorePhoto(sh, dataUrl){
+  if(viewArchived()) return;
   /* downscale like the question camera — keep the record light */
   var img = new Image();
   img.onload = function(){
@@ -3912,7 +3960,10 @@ function renderCatScope(card, s){
   /* `sel` is the pick value — naming it `cur` shadowed the step index and
      disabled Back on every answered scope step (the Extras dead-end) */
   var sel = c.scope[it.id];
-  var custView = isCustomerView();   /* viewer-locked: chips disabled, source row rep-only */
+  /* viewer-locked: customer sees answers only; an archived room is
+     read-only for the rep too — chips disabled, source row gone,
+     every pick handler refuses */
+  var custView = isCustomerView() || viewArchived();
   var sub = it.sub ? ' <span class="carryflag">includes plumbing rough-in</span>' : "";
   card.innerHTML = catHead(s, '<p class="qhelp">Pick what the scope covers — plain choices, and the estimate prices from these, never from the photo.'+sub+'</p>')+
     '<div id="qBody"></div>'+catNav(cur>0,"Next →");
@@ -3978,7 +4029,7 @@ function renderCatScope(card, s){
   var sqB = card.querySelector("#qBack"); if(sqB) sqB.addEventListener("click", function(){ catBack(card); });
   var nx = card.querySelector("#qNext");
   if(nx){ nx.disabled = it.multi ? false : !sel; nx.addEventListener("click", catNext); }
-  if(!isCustomerView() && !sel && !it.multi){
+  if(!isCustomerView() && !viewArchived() && !sel && !it.multi){
     var sk = document.createElement("button"); sk.className="btn"; sk.textContent="Skip";
     sk.addEventListener("click", function(){ c.skipped[it.id]=true; catInvalidateOptions(); queueState(); renderSummary(); catNext(); });
     card.querySelector(".qnav").insertBefore(sk, card.querySelector(".spacer"));
@@ -3997,14 +4048,21 @@ function renderCatItems(card, s){
         '<span class="price">'+(isCustomerView()?"":(ci.price?("$"+ci.price):"no price listed"))+'</span></div>';
     }).join("") : '<div class="note">Nothing added yet — that\'s fine.</div>')+'</div>';
   }
+  var av = viewArchived();
   box.innerHTML = listHTML() +
+    (av ? "" :
     '<div class="opt-label" style="margin-top:12px">Add a customer-supplied item</div>'+
     '<div class="ziprow"><input id="ciName" type="text" placeholder="Product name" style="text-align:left"></div>'+
     '<div class="ziprow"><input id="ciLink" type="url" placeholder="Source link (optional)" style="text-align:left;font-size:14px;font-weight:600"></div>'+
     '<div class="ziprow"><input id="ciPrice" type="text" inputmode="decimal" placeholder="Listing price $ (optional)" style="text-align:left;font-size:14px;font-weight:600"><button class="btn" id="ciPhoto">Photo</button><button class="btn" id="ciAdd">Add</button></div>'+
     '<div class="opt-label" style="margin-top:14px">Start from a room you love</div>'+
     '<p class="qhelp" style="margin:4px 0 8px">Drop in a photo of a kitchen or bath you like — we\'ll read the finishes off it and propose each line for you to confirm. The photo proposes; the scope disposes — nothing enters the quote until it\'s confirmed.</p>'+
-    '<div id="inspBody"></div>';
+    '<div id="inspBody"></div>');
+  if(av){
+    var iqB = card.querySelector("#qBack"); if(iqB) iqB.addEventListener("click", function(){ catBack(card); });
+    var iqN = card.querySelector("#qNext"); if(iqN) iqN.addEventListener("click", catNext);
+    return;
+  }
   var ciPhotoBtn = box.querySelector("#ciPhoto");
   ciPhotoBtn.addEventListener("click", function(){ catPickItemPhoto(); });
   box.querySelector("#ciAdd").addEventListener("click", function(){
@@ -4025,6 +4083,7 @@ function renderCatItems(card, s){
    The photo proposes; the scope disposes. Picks live on cat.inspire until
    confirmed — only confirmed lines enter scope, render, and quote. */
 function catInspirePhoto(){
+  if(viewArchived()) return;
   var inp = document.createElement("input"); inp.type="file"; inp.accept="image/*";
   inp.addEventListener("change", function(){
     var f = inp.files && inp.files[0]; if(!f) return;
@@ -4084,6 +4143,7 @@ function catInspireParse(text, items){
   return out;
 }
 function catInspireConfirm(itemId, choice){
+  if(viewArchived()) return;
   var c = ensureCat();
   c.scope[itemId] = choice;
   catInvalidateOptions();
@@ -4121,6 +4181,7 @@ function renderInspireBox(box, card){
 }
 var catPendingItemPhoto = null;
 function catPickItemPhoto(){
+  if(viewArchived()) return;
   var inp = document.createElement("input"); inp.type="file"; inp.accept="image/*";
   inp.addEventListener("change", function(){
     var f = inp.files && inp.files[0]; if(!f) return;
@@ -4143,6 +4204,9 @@ function catPickItemPhoto(){
 /* ---- the three options, walked one at a time ---- */
 function renderCatOptions(card, s){
   var c = ensureCat();
+  /* rep controls paint only for a live rep view — an archived room is
+     read-only: estimates and renders stay, every mutation control goes */
+  var repCtl = !isCustomerView() && !viewArchived();
   var scopeDone = Object.keys(c.scope).length + (c.skipped?Object.keys(c.skipped).length:0);
   var html = catHead(s, '<p class="qhelp">Three levels of the same scope — never three different scopes. The rep walks them one at a time; you watch your own room become each option. The estimate prices from the scope record, not the picture.</p>')+'<div id="qBody"></div>';
   var box = "";
@@ -4190,7 +4254,7 @@ function renderCatOptions(card, s){
         ' <button class="btn" data-sub="'+i+'" style="padding:4px 10px;font-size:12px">Spec view</button></div>':'')+
       /* manual quote — the rep's own figure or range; stands until cleared,
          never itemized, stamped on the record as rep-entered */
-      (!isCustomerView()?'<div class="cat-sub" style="margin-top:8px"><b>Manual quote</b> — type a figure, or a low/high range'+
+      (repCtl?'<div class="cat-sub" style="margin-top:8px"><b>Manual quote</b> — type a figure, or a low/high range'+
         ' <span class="src">(empty book? the rep\'s hand is not blocked)</span><br>'+
         '<div class="ziprow" style="margin-top:6px">'+
         '<input data-man-single="'+i+'" type="text" inputmode="decimal" placeholder="Figure $" value="'+(opt.manual&&opt.manual.low===opt.manual.high?opt.manual.low:"")+'" style="text-align:left;font-size:13px;max-width:120px">'+
@@ -4199,12 +4263,12 @@ function renderCatOptions(card, s){
         '<button class="btn" data-man-set="'+i+'" style="padding:4px 10px;font-size:12px">Set</button>'+
         (opt.manual?'<button class="btn" data-man-clear="'+i+'" style="padding:4px 10px;font-size:12px">Clear</button>':"")+
         '</div></div>':"")+
-      (!isCustomerView()?'<div class="qnav" style="margin-top:10px"><button class="btn'+(opt.finalist?" primary":"")+'" data-fin="'+i+'">'+(opt.finalist?"✓ Finalist":"Mark finalist")+'</button></div>':"")+
+      (repCtl?'<div class="qnav" style="margin-top:10px"><button class="btn'+(opt.finalist?" primary":"")+'" data-fin="'+i+'">'+(opt.finalist?"✓ Finalist":"Mark finalist")+'</button></div>':"")+
       '</div>';
   });
   card.innerHTML = html+'<div id="qBody">'+box+'</div>'+
     (isCustomerView()?"":'<div class="qnav"><button class="btn" id="qBack">← Back</button><span class="spacer"></span>'+
-    '<button class="btn" id="sendFin" '+(c.options.some(function(o){return o.finalist;})?"":"disabled")+'>Send finalists</button>'+
+    (repCtl?'<button class="btn" id="sendFin" '+(c.options.some(function(o){return o.finalist;})?"":"disabled")+'>Send finalists</button>':"")+
     '<button class="btn primary" id="qNext">Finish →</button></div>')+
     '<div id="sendNote"></div>';
   /* fire renders for options the rep is looking at — async, never blocking */
@@ -4302,8 +4366,9 @@ function renderCatFinish(card){
     if(c.record&&c.record.errors&&c.record.errors.length)
       box += '<div class="cat-sub" style="margin-top:4px">Element errors:<br>'+c.record.errors.map(escH).join("<br>")+'</div>';
     /* a queued record with a dead chain says so in plain words and carries
-       the one action that clears it — never sits silent */
-    if(c.record && recStuck(c.record)){
+       the one action that clears it — never sits silent. Archived rooms
+       are frozen: the status stays honest, the action does not paint. */
+    if(c.record && recStuck(c.record) && !viewArchived()){
       box += '<div class="cat-sub" style="margin-top:6px">Render stuck — no progress since '+(recStuckSince(c.record)||"it was queued")+'. <button class="btn" id="recRetrigger" style="padding:4px 10px;font-size:12.5px">Re-trigger render</button></div>';
     }
     if(c.record && c.record.state==="queued") recordWatchdog();
@@ -4311,15 +4376,16 @@ function renderCatFinish(card){
     var ec = ensureCat();
     /* stored-failure assist — the mask record already says flooring failed
        honestly (box-too-small / no usable mask), so the offer mints on
-       open without needing a fresh render to fail again */
-    if(!ec.floorAssist && floorScoped && catFloorMaskFailed(ec)){
+       open without needing a fresh render to fail again. Never on an
+       archived room — nothing there may change. */
+    if(!viewArchived() && !ec.floorAssist && floorScoped && catFloorMaskFailed(ec)){
       ec.floorAssist = {status:"offered", stored:true, ts:Date.now()};
       queueState();
     }
     /* plane-assist offer — rep-side only, only after the honest path
        failed flooring small-box (live or stored); the rep chooses,
        never the app */
-    if(ec.floorAssist && ec.floorAssist.status==="offered" && floorScoped &&
+    if(!viewArchived() && ec.floorAssist && ec.floorAssist.status==="offered" && floorScoped &&
        (catFloorMaskFailed(ec) || (ec.record && (ec.record.notRendered||[]).indexOf("flooring")>=0))){
       box += '<div class="cat-sub" style="margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px">'+
         '<b>Flooring couldn\'t be located well enough in this photo.</b> Use plane assist? It extends the flooring region downward from the located area to the bottom of the photo — never up into the cabinets.<br>'+
@@ -4334,15 +4400,15 @@ function renderCatFinish(card){
     box += '<div id="maskBox"></div>';
     /* rep-side admin: design link, deposit, envelope, program gate,
        customer-made changes — appended BEFORE the paint; wireSoloAdmin
-       attaches after it */
-    box += soloAdminHTML(cat||ensureCat());
+       attaches after it. Archived rooms are read-only: no admin paints. */
+    if(!viewArchived()) box += soloAdminHTML(cat||ensureCat());
   }
   card.innerHTML = '<div class="partline"><span class="partchip">Done</span><span class="stepcount">Catalog build complete</span></div>'+
     '<div class="prog"><i style="width:100%"></i></div>'+
     '<p class="qtext">That\'s the '+tradeName(trade).toLowerCase()+' build.</p>'+
     '<p class="qhelp">Photo, scope, three options with renders and itemized estimates — one record. The summary carries what the customer keeps; the rep sends the finalists from the options step.</p>'+
     '<div id="qBody">'+box+'</div>'+
-    '<div class="qnav">'+(isCustomerView()?"":'<button class="btn" id="qBack">← Back to options</button>')+'<span class="spacer"></span><button class="btn primary" id="fSheet">Open the build summary</button></div>';
+    '<div class="qnav">'+(isCustomerView()||viewArchived()?"":'<button class="btn" id="qBack">← Back to options</button>')+'<span class="spacer"></span><button class="btn primary" id="fSheet">Open the build summary</button></div>';
   var fqB = card.querySelector("#qBack"); if(fqB) fqB.addEventListener("click", function(){ markSessionEdit(); finished=false; cur=catSteps().length-1; renderCatFlow(card); });
   card.querySelector("#fSheet").addEventListener("click", openSheet);
   /* mask overlays — rep inspects exactly what the record render touched */
@@ -4379,7 +4445,7 @@ function renderCatFinish(card){
   var rr = document.getElementById("recRetrigger");
   if(rr) rr.addEventListener("click", catRecordRetrigger);
   /* wire the admin handlers onto the painted elements */
-  if(!isCustomerView()) wireSoloAdmin(card, cat||ensureCat());
+  if(!isCustomerView() && !viewArchived()) wireSoloAdmin(card, cat||ensureCat());
   /* rep landing here cold still gets the record chain fired */
   if(!isCustomerView() && (!c.record || c.record.state==="idle")) runRecordRender();
 }
@@ -4406,7 +4472,7 @@ function maskOverlayPng(shellPng, maskPng, cb){
 function catGotoStep(stepId){
   /* the walk is the rep's — a customer/solo tap must never move shared
      nav state (finished/cur sync to the whole room) */
-  if(isCustomerView() || isSoloView()) return;
+  if(isCustomerView() || isSoloView() || viewArchived()) return;
   var list = catSteps();
   for(var i=0;i<list.length;i++){
     if(list[i].id===stepId){
@@ -4423,7 +4489,7 @@ function renderCatSummaryPanel(){
   var c = cat||{};
   /* navigation is rep-side — customer/solo rows still show their answer
      but carry no tappable affordance and no handler */
-  var canNav = !isCustomerView() && !isSoloView();
+  var canNav = !isCustomerView() && !isSoloView() && !viewArchived();
   var answeredN = Object.keys(c.scope||{}).length;
   var inc = document.getElementById("incList");
   if(inc){
@@ -4788,6 +4854,14 @@ function renderSoloView(card){
       '<div class="cat-est">'+estLinesCustomer(est)+'</div>'+
       '<div class="cat-cb">'+escH(envelopeNoteFor(est))+'</div></div>';
   });
+  /* the playground's one forward door — a call to lock the quote. Day
+     then time; the pick lands on the record for the rep to see. No
+     payment, no firm price — the quote laws stand unchanged */
+  if(isSoloView()){
+    body += '<div class="opt-label" style="margin-top:18px">Get your quote</div>'+
+      '<p class="qhelp" style="margin:4px 0 10px">Pick a day and time — your rep calls then to walk the final numbers.</p>'+
+      '<div id="callBook"></div>';
+  }
   box.innerHTML = body;
   /* wire picks */
   box.querySelectorAll("[data-solo-item]").forEach(function(b){
@@ -4808,6 +4882,7 @@ function renderSoloView(card){
   box.querySelectorAll("[data-solo-closeup]").forEach(function(b){
     b.addEventListener("click", function(){ if(!locked) catCloseupPick(); });
   });
+  wireCallBook(box.querySelector("#callBook"), c);
   /* unlocked solo assembles the record on demand — one element at a time
      through the transform cache; pre-deposit never spends a render */
   if(isSoloView() && (!c.record || c.record.state==="idle")) runRecordRender();
@@ -4841,6 +4916,50 @@ function soloItemHTML(it, locked){
       (pend?"Product sent — your rep will confirm it":"Send your rep a product")+'</button>';
   }
   return h+'</div>';
+}
+/* playground call booking — upcoming days, a few honest times; the pick
+   writes cat.callRequest on the record and logs as a customer change so
+   the rep's audit trail carries it */
+function playgroundDays(){
+  var out = [], d = new Date();
+  for(var i=1;i<=5;i++){
+    d = new Date(Date.now()+i*864e5);
+    out.push({label:d.toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"})});
+  }
+  return out;
+}
+var PLAY_TIMES = ["9:00 AM","12:00 PM","3:00 PM","6:00 PM"];
+function soloCallBook(dayLabel, timeLabel){
+  if(!isSoloView()) return;
+  var c = ensureCat();
+  c.callRequest = {day:dayLabel, time:timeLabel, label:dayLabel+" at "+timeLabel, ts:Date.now()};
+  c.soloChanges = c.soloChanges || [];
+  c.soloChanges.push({item:"call", choice:"Call requested — "+dayLabel+" "+timeLabel, ts:c.callRequest.ts});
+  queueState(); renderFlow(); renderSummary();
+}
+function wireCallBook(box, c){
+  if(!box) return;
+  var cr = c.callRequest;
+  if(cr){
+    box.innerHTML = '<div class="note"><b>Call requested</b> — '+escH(cr.label)+'. Your rep will call then.</div>';
+    return;
+  }
+  var days = playgroundDays();
+  box.innerHTML = '<div class="chips" id="callDays">'+days.map(function(d,i){
+    return '<button data-day="'+i+'">'+escH(d.label)+'</button>';
+  }).join("")+'</div><div id="callTimes" style="margin-top:8px"></div>';
+  var timesBox = box.querySelector("#callTimes");
+  box.querySelectorAll("#callDays button").forEach(function(b){
+    b.addEventListener("click", function(){
+      var d = days[+b.dataset.day]; if(!d) return;
+      timesBox.innerHTML = '<div class="chips">'+PLAY_TIMES.map(function(t){
+        return '<button data-time="'+escH(t)+'">'+escH(t)+'</button>';
+      }).join("")+'</div>';
+      timesBox.querySelectorAll("button").forEach(function(tb){
+        tb.addEventListener("click", function(){ soloCallBook(d.label, tb.dataset.time); });
+      });
+    });
+  });
 }
 function renderSoloRevoked(card){
   card.innerHTML = '<div class="partline"><span class="partchip">Design studio</span></div>'+
@@ -4914,6 +5033,15 @@ function soloAdminHTML(c){
     });
     h += '<div class="src" style="margin-top:4px">Finish additions apply to every finish group, both rooms.</div></div>';
   }
+  /* playground audit — the quote of record never silently moves: any
+     customer play AFTER the last sent quote flags the rep to re-quote;
+     a booked call shows in plain words with the day and time they chose */
+  var sends = c.sends||[];
+  var qts = sends.length ? sends[sends.length-1].ts : 0;
+  var postPlay = !!(qts && (c.soloChanges||[]).some(function(x){ return x.ts>qts && x.item!=="call"; }));
+  if(postPlay) h += '<div class="note" style="margin-top:12px"><b>Changed in the playground since the quote</b> — re-quote on the call.</div>';
+  var cr = c.callRequest;
+  if(cr) h += '<div class="cat-sub" style="margin-top:12px"><b>Call requested</b> — '+escH(cr.label)+' <span class="src">'+new Date(cr.ts).toLocaleString()+'</span></div>';
   /* customer-made changes — identifiable at a glance */
   if((c.soloChanges||[]).length){
     h += '<div class="cat-sub" style="margin-top:12px"><b>Customer assembly changes</b><br>'+
@@ -4983,7 +5111,7 @@ function wireSoloAdmin(card, c){
    session code in the URL and without pressing "Start a live session",
    nothing in this block ever runs. */
 var LS = {ws:null, code:null, role:null, applying:false, timer:null, myId:"", left:false, pendingCode:null, gotSnapshot:false,
-  serverSig:null, serverSigCode:null, lastSentSig:null, adoptLocal:false, pendingAllowRegression:false};
+  serverSig:null, serverSigCode:null, lastSentSig:null, adoptLocal:false, pendingAllowRegression:false, archivedView:false, pendingReopen:false};
 (function(){
   var m = location.pathname.match(/\/session\/([A-Za-z0-9]{4,12})/i) || location.search.match(/[?&]s=([A-Za-z0-9]{4,12})/i);
   var sm = location.search.match(/[?&]solo=([A-Za-z0-9]{8,64})/i);
@@ -4995,6 +5123,25 @@ var LS = {ws:null, code:null, role:null, applying:false, timer:null, myId:"", le
    every solo visit are the rep view. A /session/ URL is a customer join
    from the first paint — before any state or hello arrives. */
 function isCustomerView(){ return LS.role==="customer"; }
+/* an archived room is a read-only view for the rep — the record stays
+   exactly as it was; nothing on it may write again (the worker refuses
+   writes too — this is the honest-paint half) */
+function viewArchived(){ return !!LS.archivedView; }
+function showClosedPage(){
+  var cc = document.getElementById("closedCover"); if(cc) cc.hidden = false;
+  var jc = document.getElementById("joinCover"); if(jc) jc.hidden = true;
+}
+/* archived rooms paint read-only: inside the build surface every control
+   is frozen except walk navigation, tap-to-step rows, and disclosure
+   widgets — capture phase, so the block lands before any handler. The
+   per-function guards above are the second wall; the worker is the third */
+document.addEventListener("click", function(e){
+  if(!viewArchived()) return;
+  var t = e.target && e.target.closest ? e.target.closest("button,input,select,textarea") : null;
+  if(!t || !t.closest("#flowCard")) return;
+  if(t.closest(".qnav") || t.closest("[data-goto]") || t.closest("details")) return;
+  e.preventDefault(); e.stopPropagation();
+}, true);
 /* the customer-facing name is "Virtual Quote"; rep host and solo keep
    "Build-Out" — same rule as the hard-question labels. The static HTML
    carries the customer-safe copy; rep wording is restored here. */
@@ -5074,6 +5221,7 @@ function configureNameCard(kind){
   }
 }
 function openNameEdit(){
+  if(viewArchived()) return;
   nameEditOpen = true;
   configureNameCard("edit");
   document.getElementById("nameCover").hidden = false;
@@ -5173,8 +5321,8 @@ function richerState(a, b){
 function noteLocalSession(){
   if(!LS.code) return;
   var local = sessionState();
-  var prev = sessCache[LS.code] && sessCache[LS.code].state;
-  sessCache[LS.code] = {exists:true, state: richerState(local, prev)};
+  var prev = sessCache[LS.code];
+  sessCache[LS.code] = {exists:true, state: richerState(local, prev&&prev.state), archived: !!(prev&&prev.archived)};
 }
 function sessRowHTML(code){
   var c = sessCache[code];
@@ -5182,12 +5330,16 @@ function sessRowHTML(code){
   var nm = st && st.custName ? st.custName : "name not entered";
   var br = st && st.A && st.A.zip ? branchFor(st.A.zip) : null;
   var tr = st && (st.trade==="kitchen"||st.trade==="bathroom") ? " · "+tradeName(st.trade) : "";
-  var prog = !c ? "checking…" : (c.exists ? progressFor(st) : "session unavailable");
+  var arch = !!(c && c.archived);
+  var prog = !c ? "checking…" : (!c.exists ? "session unavailable" : arch ? "Archived — read-only" : progressFor(st));
   var act = st && st.ts ? " · active "+timeAgo(st.ts) : "";
+  var ro = st && st.reopened ? " · Reopened "+new Date(st.reopened.ts||st.reopened).toLocaleDateString() : "";
+  /* an archived link is dead — no resend; the row carries the one door
+     back: Reopen, under the record's ORIGINAL link */
   return '<div class="sess-row" data-code="'+code+'">'+
     '<button class="sess-main" type="button"><b>'+escH(nm)+'</b>'+
-    '<span class="sess-meta"><code>'+code+'</code>'+tr+(br?' · '+escH(br):'')+' · '+prog+act+'</span></button>'+
-    '<button class="btn sess-resend" type="button">Resend link</button></div>';
+    '<span class="sess-meta"><code>'+code+'</code>'+tr+(br?' · '+escH(br):'')+' · '+prog+act+ro+'</span></button>'+
+    (arch?'<button class="btn sess-reopen" type="button">Reopen</button>':'<button class="btn sess-resend" type="button">Resend link</button>')+'</div>';
 }
 /* Home-page open is a resume, not a fresh join: pull the room's stored
    record first and make it the local truth before the socket opens. */
@@ -5221,7 +5373,7 @@ function renderSessionList(){
     var code = row.dataset.code;
     row.querySelector(".sess-main").addEventListener("click", function(){ openSession(code, "rep"); });
     var srb = row.querySelector(".sess-resend");
-    srb.addEventListener("click", function(){
+    if(srb) srb.addEventListener("click", function(){
       var st = sessCache[code] && sessCache[code].state;
       var nm = st && st.custName ? st.custName : "";
       var link = liveLink(code);
@@ -5234,7 +5386,42 @@ function renderSessionList(){
       var t0 = srb.textContent; srb.textContent = "Link copied ✓";
       setTimeout(function(){ srb.textContent = t0; }, 1600);
     });
+    var rpb = row.querySelector(".sess-reopen");
+    if(rpb) rpb.addEventListener("click", function(){ armReopen(code); });
   });
+}
+/* reopen confirm — the strip names the consequence once; nothing is
+   silent. The armed code lives outside the row so a list re-render
+   mid-confirm can't lose it */
+var reopenArmCode = null;
+function armReopen(code){
+  reopenArmCode = code;
+  var b = document.getElementById("reopenBox"); if(b) b.hidden = false;
+  var n = document.getElementById("sessNote"); if(n) n.hidden = true;
+}
+function disarmReopen(){
+  reopenArmCode = null;
+  var b = document.getElementById("reopenBox"); if(b) b.hidden = true;
+}
+async function reopenSession(){
+  var code = reopenArmCode; disarmReopen();
+  if(!code) return;
+  var note = document.getElementById("sessNote");
+  function fail(msg){ if(note){ note.hidden=false; note.textContent=msg; } }
+  /* a different build live right now archives first — same law as reset:
+     kept, readable, never deleted */
+  if(LS.code && LS.code!==code && LS.role==="rep" && !viewArchived()){
+    try{
+      var ar = await fetch("/api/session/archive?code="+encodeURIComponent(LS.code), {method:"POST"});
+      if(!ar.ok) throw new Error("archive");
+    }catch(e){ fail("Couldn't archive the current build — nothing changed. Try again."); return; }
+  }
+  try{
+    var r = await fetch("/api/session/reopen?code="+encodeURIComponent(code), {method:"POST"});
+    if(!r.ok) throw new Error("reopen");
+  }catch(e){ fail("Couldn't reopen that build — try again."); return; }
+  LS.pendingReopen = true;
+  connectLive(code, "rep");
 }
 async function refreshSessionList(){
   if(isCustomerView()) return;
@@ -5247,14 +5434,14 @@ async function refreshSessionList(){
   await Promise.all(todo.map(async function(code){
     try{
       var r = await fetch("/api/state?code="+encodeURIComponent(code));
-      if(r.ok){ var j = await r.json(); sessCache[code] = {exists:!!j.exists, state:j.state||null}; }
-      else sessCache[code] = {exists:false, state:null};
+      if(r.ok){ var j = await r.json(); sessCache[code] = {exists:!!j.exists, state:j.state||null, archived:!!j.archived}; }
+      else sessCache[code] = {exists:false, state:null, archived:false};
     }catch(e){ /* keep the last known snapshot */ }
   }));
   renderSessionList();
 }
 function sessionState(){
-  return {A:A, hard:hard, mode:mode, cur:cur, finished:finished, outage:outage, cameFromPotp:cameFromPotp, carriedGaps:carriedGaps, skipped:skipped, inHome:inHome, photos:photos, meas:meas, custName:custName, trade:trade, cat:cat, ts:Date.now()};
+  return {A:A, hard:hard, mode:mode, cur:cur, finished:finished, outage:outage, cameFromPotp:cameFromPotp, carriedGaps:carriedGaps, skipped:skipped, inHome:inHome, photos:photos, meas:meas, custName:custName, reopened:reopened, trade:trade, cat:cat, ts:Date.now()};
 }
 function hasLocalState(){
   return finished || cur>0 || cameFromPotp || outage || mode==="potp" || !!custName ||
@@ -5273,6 +5460,7 @@ function stateSignature(st){
 }
 function markSessionEdit(){ LS.pendingAllowRegression = true; }
 function sendSessionState(ws){
+  if(LS.archivedView) return;   /* archived rooms are read-only — the worker refuses writes too */
   var allow = !!LS.pendingAllowRegression;
   LS.pendingAllowRegression = false;
   var msg = {type:"state", clientId:LS.myId, state:sessionState()};
@@ -5283,7 +5471,7 @@ function sendSessionState(ws){
   }catch(e){}
 }
 function queueState(){
-  if(LS.applying || !LS.ws || LS.ws.readyState!==1) return;
+  if(LS.archivedView || LS.applying || !LS.ws || LS.ws.readyState!==1) return;
   clearTimeout(LS.timer);
   LS.timer = setTimeout(function(){
     if(!LS.ws || LS.ws.readyState!==1) return;
@@ -5312,6 +5500,7 @@ function applyRemote(msg, code){
     photos = s.photos && typeof s.photos==="object" ? s.photos : {};
     meas = s.meas || null;
     custName = s.custName || "";
+    reopened = s.reopened || null;
     trade = s.trade==="kitchen"||s.trade==="bathroom" ? s.trade : "generator";
     cat = s.cat || null;
     /* grouped-prices law: the customer payload carries NO per-line price
@@ -5349,6 +5538,10 @@ function showLiveBar(role, code){
     : "You’re on the rep’s live build — every answer shows up here as it’s given.";
   var lb = document.getElementById("liveBtn"); if(lb) lb.style.display = "none";
   document.getElementById("liveRejoin").hidden = true;
+  var ns = document.getElementById("liveNewSess"); if(ns) ns.hidden = role!=="rep";
+  var nb = document.getElementById("newSessBox"); if(nb) nb.hidden = true;
+  if(viewArchived()) document.getElementById("liveNote").textContent =
+    "Archived — read-only. Kept exactly as it was; start a new session below when you're ready.";
 }
 function joinCoverError(){
   var jc = document.getElementById("joinCover"); if(!jc || jc.hidden) return;
@@ -5361,6 +5554,9 @@ function connectLive(code, role){
   if(LS.ws){ var old = LS.ws; LS.ws = null; try{ old.close(); }catch(e){} }
   if(LS.code!==code) LS.pendingAllowRegression = false;
   LS.code = code; LS.role = role; LS.left = false;
+  /* a fresh join starts unarchived — the hello may flip it back on */
+  LS.archivedView = false;
+  var cc0 = document.getElementById("closedCover"); if(cc0) cc0.hidden = true;
   if(role==="rep"){ recordSession(code); try{ localStorage.setItem("bldLastSession", code); }catch(e){} }
   showLiveBar(role, code);
   paintName();
@@ -5392,9 +5588,32 @@ function connectLive(code, role){
     var msg; try{ msg = JSON.parse(ev.data); }catch(e){ return; }
     if(msg.from===LS.myId) return;               /* our own echo */
     if(msg.type==="hello"){
+      /* archived room — the record is closed forever. The rep gets the
+         read-only view; anyone else gets the polite closed page. Never
+         a half-open old build. */
+      if(msg.archived){
+        LS.gotSnapshot = true;
+        if(LS.role==="rep"){
+          LS.archivedView = true;
+          if(msg.state) applyRemote(msg, code);
+          var ln = document.getElementById("liveNote");
+          if(ln) ln.textContent = "Archived — read-only. Kept exactly as it was; start a new session below when you're ready.";
+          var jcA = document.getElementById("joinCover"); if(jcA) jcA.hidden = true;
+          paintName();
+        } else {
+          showClosedPage();
+        }
+        return;
+      }
       if(msg.exists===false){ joinCoverError(); return; }
+      /* a live hello clears the read-only flag — the room was reopened
+         (or this tab never saw the archive) */
+      LS.archivedView = false;
       LS.gotSnapshot = true;
       if(msg.state) applyRemote(msg, code);
+      /* a host reopen stamps the audit line on the record itself — the
+         history row reads "Reopened · date" from the stored state */
+      if(LS.pendingReopen){ LS.pendingReopen=false; reopened={ts:Date.now(),by:"rep"}; queueState(); }
       var jc = document.getElementById("joinCover"); if(jc) jc.hidden = true;
       updateNameGate();   /* an empty room sends no state — the gate still has to evaluate */
       return;
@@ -5434,9 +5653,10 @@ document.getElementById("liveLeave").addEventListener("click", function(){
   LS.left = true;
   clearTimeout(LS.timer);
   if(LS.ws) try{ LS.ws.close(); }catch(e){}
-  LS.ws = null; LS.code = null; LS.role = null;
+  LS.ws = null; LS.code = null; LS.role = null; LS.archivedView = false;
   try{ if(LS.wakeLock){ LS.wakeLock.release(); LS.wakeLock=null; } }catch(e){}
   try{ localStorage.removeItem("bldLastSession"); }catch(e){}
+  var nsc = document.getElementById("newSessBox"); if(nsc) nsc.hidden = true;
   document.getElementById("liveBar").hidden = true;
   var lb = document.getElementById("liveBtn"); if(lb) lb.style.display = "";
   document.getElementById("liveRejoin").hidden = true;
@@ -5446,6 +5666,51 @@ document.getElementById("liveRejoin").addEventListener("click", function(){
   var c = document.getElementById("liveCode").textContent;
   if(c) connectLive(c, "rep");
 });
+/* host-only door: archive this build on the server — kept, readable,
+   never deleted — then land bone-dry in a brand-new session. The old
+   link closes politely for everyone still on it. Customers never see
+   the control: it only paints in the rep's live bar. */
+function startNewSession(){
+  if(!LS.code || LS.role!=="rep") return;
+  var box = document.getElementById("newSessBox"); if(box) box.hidden = !box.hidden;
+}
+function confirmNewSession(){
+  var box = document.getElementById("newSessBox"); if(box) box.hidden = true;
+  var code = LS.code;
+  /* close our own socket first — the archive broadcast must not flip
+     this screen into the archived view in the middle of the reset */
+  LS.left = true;
+  if(LS.ws){ try{LS.ws.close();}catch(e){} LS.ws=null; }
+  clearTimeout(LS.timer);
+  fetch("/api/session/archive?code="+encodeURIComponent(code), {method:"POST"})
+    .then(function(r){ if(!r.ok) throw new Error("archive "+r.status); return r.json(); })
+    .then(function(){
+      wipeLocalBuild();
+      LS.code=null; LS.role=null;
+      try{ localStorage.removeItem("bldLastSession"); }catch(e){}
+      var cc = document.getElementById("closedCover"); if(cc) cc.hidden = true;
+      fetch("/api/session",{method:"POST"}).then(function(r){return r.json();})
+        .then(function(j){ if(j&&j.code) connectLive(j.code,"rep"); })
+        .catch(function(){});
+      renderFlow(); renderDiagram(); renderSummary();
+      window.scrollTo({top:0,behavior:"smooth"});
+    })
+    .catch(function(){
+      /* refused at the door — nothing changed; say so where he tapped,
+         and put the live socket back so the build is still connected */
+      LS.left = false;
+      if(LS.code===code){ try{ connectLive(code,"rep"); }catch(e){} }
+      var n = document.getElementById("liveNote");
+      if(n) n.textContent = "Couldn't archive the old build — nothing changed. Try again.";
+    });
+}
+document.getElementById("liveNewSess").addEventListener("click", startNewSession);
+document.getElementById("newSessYes").addEventListener("click", confirmNewSession);
+document.getElementById("newSessNo").addEventListener("click", function(){
+  var box = document.getElementById("newSessBox"); if(box) box.hidden = true;
+});
+document.getElementById("reopenYes").addEventListener("click", reopenSession);
+document.getElementById("reopenNo").addEventListener("click", disarmReopen);
 document.getElementById("nmGo").addEventListener("click", saveName);
 document.getElementById("nmAlt").addEventListener("click", function(){
   if(nameEditOpen){ closeNameCard(); return; }
@@ -5475,6 +5740,8 @@ if(LS.pendingCode){
     fetch("/api/state?code="+encodeURIComponent(LS.pendingCode)).then(function(r){
       return r.ok ? r.json() : null;
     }).then(function(j){
+      /* an archived room closes politely — before any state paints */
+      if(j && j.archived){ LS.gotSnapshot = true; showClosedPage(); return; }
       if(j && j.state && !LS.gotSnapshot){
         LS.gotSnapshot = true;
         applyRemote({state:j.state}, LS.pendingCode);

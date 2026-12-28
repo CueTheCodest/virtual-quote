@@ -136,6 +136,26 @@ export default {
       return sessionStub(env, code).fetch("https://session/state");
     }
 
+    // Host-only door: archive a room — the record stays stored, readable,
+    // never writable. The old link closes politely for everyone.
+    if (url.pathname === "/api/session/archive" && request.method === "POST") {
+      const code = (url.searchParams.get("code") || "").toUpperCase();
+      if (!/^[A-Z0-9]{4,12}$/.test(code)) {
+        return new Response("bad session code", { status: 400 });
+      }
+      return sessionStub(env, code).fetch("https://session/archive", { method: "POST" });
+    }
+
+    // Host-only door: reopen an archived room — the record comes back live
+    // under its ORIGINAL link, exactly where it was archived.
+    if (url.pathname === "/api/session/reopen" && request.method === "POST") {
+      const code = (url.searchParams.get("code") || "").toUpperCase();
+      if (!/^[A-Z0-9]{4,12}$/.test(code)) {
+        return new Response("bad session code", { status: 400 });
+      }
+      return sessionStub(env, code).fetch("https://session/reopen", { method: "POST" });
+    }
+
     // Catalog renders: proxy to fal.ai (FLUX Kontext) so the API key stays
     // server-side. Async queue — the client polls; nothing blocks the call.
     if (url.pathname === "/api/render" && request.method === "POST") {
@@ -330,7 +350,36 @@ export class BuildSession {
     if (url.pathname === "/state") {
       await this.loadState();
       const exists = !!(await this.ctx.storage.get("code"));
-      return Response.json({ exists, state: this.state });
+      const archived = await this.ctx.storage.get("archived");
+      return Response.json({ exists, state: this.state, archived: !!archived, archivedTs: archived ? archived.ts : null });
+    }
+
+    if (url.pathname === "/archive" && request.method === "POST") {
+      // One-way door: stamp the record, keep every byte of it, tell every
+      // socket the room is closed. Writes are refused from here on.
+      this.archived = { ts: Date.now() };
+      await this.ctx.storage.put("archived", this.archived);
+      await this.loadState();
+      const exists = !!(await this.ctx.storage.get("code"));
+      const out = JSON.stringify({ type: "hello", state: this.state, exists, archived: true });
+      for (const s of this.ctx.getWebSockets()) {
+        try { s.send(out); } catch {}
+      }
+      return Response.json({ ok: true, archived: true });
+    }
+
+    if (url.pathname === "/reopen" && request.method === "POST") {
+      // One-way door, walked back by the host only: the archive stamp
+      // lifts, every byte of the record stays, every socket hears live.
+      await this.ctx.storage.delete("archived");
+      this.archived = null;
+      await this.loadState();
+      const exists = !!(await this.ctx.storage.get("code"));
+      const out = JSON.stringify({ type: "hello", state: this.state, exists, archived: false });
+      for (const s of this.ctx.getWebSockets()) {
+        try { s.send(out); } catch {}
+      }
+      return Response.json({ ok: true, archived: false });
     }
 
     if (request.headers.get("Upgrade") !== "websocket") {
@@ -339,12 +388,13 @@ export class BuildSession {
 
     await this.loadState();
     const exists = !!(await this.ctx.storage.get("code"));
+    const archived = !!(await this.ctx.storage.get("archived"));
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
     // New joiners get the current build immediately (null = still empty).
-    server.send(JSON.stringify({ type: "hello", state: this.state, exists }));
+    server.send(JSON.stringify({ type: "hello", state: this.state, exists, archived }));
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -361,18 +411,27 @@ export class BuildSession {
       // this socket. Reliable even if the accept-time hello was lost.
       await this.loadState();
       const exists = !!(await this.ctx.storage.get("code"));
+      const archived = !!(await this.ctx.storage.get("archived"));
       try {
-        ws.send(JSON.stringify({ type: "hello", state: this.state, exists }));
+        ws.send(JSON.stringify({ type: "hello", state: this.state, exists, archived }));
       } catch {}
       return;
     }
     if (msg.type !== "state" || !msg.state) return;
 
     await this.loadState();
+    if (await this.ctx.storage.get("archived")) {
+      // Archived rooms are read-only — refuse the write, say so politely.
+      const exists = !!(await this.ctx.storage.get("code"));
+      try {
+        ws.send(JSON.stringify({ type: "hello", state: this.state, exists, archived: true }));
+      } catch {}
+      return;
+    }
     if (this.state && isRegressiveState(msg.state, this.state) && msg.allowRegression !== true) {
       const exists = !!(await this.ctx.storage.get("code"));
       try {
-        ws.send(JSON.stringify({ type: "hello", state: this.state, exists, rejected: true }));
+        ws.send(JSON.stringify({ type: "hello", state: this.state, exists, archived: false, rejected: true }));
       } catch {}
       return;
     }
