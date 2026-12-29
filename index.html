@@ -355,7 +355,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
 
   <div class="modebar">
     <div class="modeseg" role="group" aria-label="Build-out mode">
-      <button id="modeRehash" class="active">Rehash build-out<small>Full questionnaire · builds the accurate quote · runs the virtual appointment</small></button>
+      <button id="modeRehash" class="active">Full build-out<small>Full questionnaire · builds the accurate quote · runs the virtual appointment</small></button>
       <button id="modePotp">Price over the phone<small>Shows what's still missing — why a phone price can't be accurate yet</small></button>
     </div>
     <div class="mode-note" id="modeNote"></div>
@@ -2640,7 +2640,9 @@ function buildSpec(){
   if(isCatalog()) return catSpecText();
   var L = [];
   L.push(isCustomerView() ? "VIRTUAL QUOTE — home backup build · no prices" : "BUILD-OUT SPEC — no prices, scope only");
-  L.push("Mode: "+(mode==="potp" ? "Price over the phone (stopped at the information wall)" : cameFromPotp ? "Virtual appointment (continued from POTP call)" : (isCustomerView() ? "Rehash / virtual appointment" : "Rehash build-out / virtual appointment")));
+  L.push("Mode: "+(isCustomerView()
+    ? (cameFromPotp ? "Virtual appointment (continued from your call)" : "Virtual appointment")
+    : (mode==="potp" ? "Price over the phone (stopped at the information wall)" : cameFromPotp ? "Virtual appointment (continued from POTP call)" : "Rehash build-out / virtual appointment")));
   if(inHome) L.push("Outcome: in-home visit booked — the STILL NEEDED list is what the visit confirms.");
   var cnl = customerNameLine(); if(cnl) L.push(cnl);
   if(answered("zip")) L.push("• Service branch: "+specFor("zip"));
@@ -2848,7 +2850,7 @@ if(sbBtn) sbBtn.addEventListener("click", closeSheet);
 /* ================= modes ================= */
 function modeNoteHTML(m){
   return m==="rehash"
-    ? "<span><b>"+(isCustomerView()?"Rehash.":"Rehash build-out.")+"</b> "+(isCustomerView()?"The full questionnaire — Part 1 the AC, Part 2 the load, Part 3 the build, Part 4 the site details.":"The full ServiceTitan questionnaire — Part 1 the AC, Part 2 the load, Part 3 the build, Part 4 the hard questions.")+" This is the screen the virtual appointment runs on.</span>"
+    ? "<span><b>"+(isCustomerView()?"The full questionnaire.":"Rehash build-out.")+"</b> "+(isCustomerView()?"Part 1 the AC, Part 2 the load, Part 3 the build, Part 4 the site details.":"The full ServiceTitan questionnaire — Part 1 the AC, Part 2 the load, Part 3 the build, Part 4 the hard questions.")+" This is the screen the virtual appointment runs on.</span>"
     : "<span><b>Price over the phone.</b> Not a pricing tool — it's the wall. Whatever the customer can tell us goes on the picture; everything an accurate quote still needs stays tagged on it, in plain sight.</span>";
 }
 function paintMode(){
@@ -5179,7 +5181,7 @@ function paintName(){
   var ft = document.getElementById("footText"); if(ft) ft.innerHTML = VIEW_TEXT.foot[v];
   var seg = document.querySelector(".modeseg"); if(seg) seg.setAttribute("aria-label", cust ? "Mode" : "Build-out mode");
   var mr = document.getElementById("modeRehash");
-  if(mr) mr.innerHTML = (cust ? "Rehash" : "Rehash build-out")+"<small>Full questionnaire · builds the accurate quote · runs the virtual appointment</small>";
+  if(mr) mr.innerHTML = (cust ? "Full build-out" : "Rehash build-out")+"<small>Full questionnaire · builds the accurate quote · runs the virtual appointment</small>";
   var sc = document.getElementById("sessCard"); if(sc) sc.hidden = cust;
   var pb = document.getElementById("pbCard"); if(pb) pb.hidden = cust;
   var pc = document.getElementById("pbCount"); if(pc) pc.textContent = cust ? "" : "rep-side · this device";
