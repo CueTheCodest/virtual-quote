@@ -9,6 +9,15 @@ const HTML_HEADERS = {
   "content-type": "text/html; charset=utf-8",
   "cache-control": "no-store",
 };
+/* session media: bytes live chunked inside the session's own Durable Object
+   (R2 is not enabled on this account — code 10042 — so the room's durable
+   store is the blob layer; keys are namespaced by the room itself). Type and
+   size are enforced HERE — the server is the law; client checks are courtesy. */
+const MEDIA_MAX_BYTES = 100 * 1024 * 1024;          // ~100 MB stated cap
+const MEDIA_CHUNK = 112 * 1024;                      // under DO value limits
+const MEDIA_IMG = /^image\/(jpeg|png|webp|gif|heic|heif|x-heic|x-heif)$/i;
+const MEDIA_VID = /^video\/(mp4|quicktime|webm|x-m4v|mov)$/i;
+function mediaMimeOk(t) { return MEDIA_IMG.test(t) || MEDIA_VID.test(t); }
 
 function newCode() {
   let s = "";
@@ -90,8 +99,9 @@ function stateProfile(st) {
   const cat = catScore(st.cat);
   const cur = parseInt(st.cur, 10) || 0;
   const finished = !!st.finished;
-  const content = answers + skipped + photos * 4 + meas + cat;
-  return { content, cur, finished, photos, empty: content === 0 && cur === 0 && !finished };
+  const media = Array.isArray(st.media) ? st.media.length : 0;
+  const content = answers + skipped + photos * 4 + meas + cat + media * 4;
+  return { content, cur, finished, photos, media, empty: content === 0 && cur === 0 && !finished };
 }
 
 function isRegressiveState(incoming, existing) {
@@ -101,6 +111,7 @@ function isRegressiveState(incoming, existing) {
   if (ip.empty) return true;
   if (ip.content < ep.content) return true;
   if (ip.photos < ep.photos) return true;
+  if (ip.media < ep.media) return true;
   if (ep.finished && !ip.finished && ip.content <= ep.content) return true;
   if (ip.cur < ep.cur && ip.content <= ep.content && !ip.finished) return true;
   return false;
@@ -307,6 +318,46 @@ export default {
       return Response.json({ request_id: j.request_id, status_url: j.status_url, response_url: j.response_url });
     }
 
+    /* Session media upload — raw body streams straight into the room's
+       durable object, chunked there. Type + size are enforced at the
+       boundary; the session code in the URL is the credential. */
+    if (url.pathname === "/api/media" && request.method === "POST") {
+      const code = (url.searchParams.get("code") || "").toUpperCase();
+      if (!/^[A-Z0-9]{4,12}$/.test(code)) return new Response("bad session code", { status: 400 });
+      const type = (request.headers.get("content-type") || "").split(";")[0].trim();
+      if (!mediaMimeOk(type)) return new Response("photos and videos only", { status: 415 });
+      const len = parseInt(request.headers.get("content-length") || "0", 10);
+      if (len > MEDIA_MAX_BYTES) return new Response("over the 100 MB limit", { status: 413 });
+      const stub = sessionStub(env, code);
+      const st = await (await stub.fetch("https://session/state")).json();
+      if (!st.exists) return new Response("no such session", { status: 404 });
+      if (st.archived) return new Response("this session is closed", { status: 403 });
+      const fwd = await stub.fetch("https://session/media-put?item=" +
+        encodeURIComponent((url.searchParams.get("item") || "extra").slice(0, 40)) +
+        "&name=" + encodeURIComponent((url.searchParams.get("name") || "").slice(0, 120)) +
+        "&mime=" + encodeURIComponent(type), {
+        method: "POST",
+        headers: { "content-length": String(len || 0) },
+        body: request.body,
+      });
+      return fwd;
+    }
+
+    /* Media fetch — the session code + a media id the ROOM lists. A guessed
+       id or a different session's code can't reach the bytes. */
+    if (url.pathname === "/api/media" && request.method === "GET") {
+      const code = (url.searchParams.get("code") || "").toUpperCase();
+      const id = url.searchParams.get("id") || "";
+      if (!/^[A-Z0-9]{4,12}$/.test(code) || !/^m[a-z0-9]+$/i.test(id)) {
+        return new Response("bad media request", { status: 400 });
+      }
+      const stub = sessionStub(env, code);
+      const st = await (await stub.fetch("https://session/state")).json();
+      const list = (st.state && st.state.media) || [];
+      if (!list.some((m) => m && m.id === id)) return new Response("not found", { status: 404 });
+      return stub.fetch("https://session/media-get?id=" + encodeURIComponent(id));
+    }
+
     // Either side joins the room's WebSocket.
     if (url.pathname === "/api/ws") {
       const code = (url.searchParams.get("code") || "").toUpperCase();
@@ -382,6 +433,85 @@ export class BuildSession {
       return Response.json({ ok: true, archived: false });
     }
 
+    /* Media bytes in, chunked under the room's storage: read the stream,
+       flush fixed-size chunks as they fill, then stamp the session record.
+       Size is enforced during the read — an over-cap body is refused and
+       every chunk it wrote is removed before any client can see the item. */
+    if (url.pathname === "/media-put" && request.method === "POST") {
+      if (await this.ctx.storage.get("archived")) return new Response("this session is closed", { status: 403 });
+      const mime = url.searchParams.get("mime") || "application/octet-stream";
+      if (!mediaMimeOk(mime)) return new Response("photos and videos only", { status: 415 });
+      const item = (url.searchParams.get("item") || "extra").slice(0, 40);
+      const name = (url.searchParams.get("name") || "").slice(0, 120);
+      const id = "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      const reader = request.body.getReader();
+      let carry = new Uint8Array(0), total = 0, n = 0;
+      const puts = [];
+      const flush = async (final) => {
+        while (carry.length >= MEDIA_CHUNK || (final && carry.length)) {
+          const part = carry.slice(0, MEDIA_CHUNK);
+          puts.push(this.ctx.storage.put("mb:" + id + ":" + n, part.buffer.slice(part.byteOffset, part.byteOffset + part.byteLength)));
+          carry = carry.slice(MEDIA_CHUNK);
+          n++;
+        }
+      };
+      let tooBig = false;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const nv = new Uint8Array(carry.length + value.length);
+        nv.set(carry); nv.set(value, carry.length);
+        carry = nv; total += value.length;
+        if (total > MEDIA_MAX_BYTES) { tooBig = true; break; }
+        await flush(false);
+      }
+      if (!tooBig) await flush(true);
+      await Promise.all(puts);
+      if (tooBig || total === 0) {
+        const dels = []; for (let i = 0; i < n; i++) dels.push(this.ctx.storage.delete("mb:" + id + ":" + i));
+        await Promise.all(dels);
+        return new Response(tooBig ? "over the 100 MB limit" : "empty upload", { status: tooBig ? 413 : 400 });
+      }
+      await this.loadState();
+      if (!this.state) this.state = { A: {}, hard: {} };
+      if (!Array.isArray(this.state.media)) this.state.media = [];
+      this.state.media.push({ id, item, name, mime, size: total, chunks: n, ts: Date.now() });
+      /* arriving media checks its checklist row — it never answers a
+         question, completes the build, or clears the rep's disposition */
+      if (this.state.waitMedia && Array.isArray(this.state.waitMedia.items)) {
+        const it = this.state.waitMedia.items.find((i) => i.key === item);
+        if (it) it.done = true;
+      }
+      await this.ctx.storage.put("state", this.state);
+      const out = JSON.stringify({ type: "state", state: this.state, from: "server" });
+      for (const s of this.ctx.getWebSockets()) { try { s.send(out); } catch {} }
+      return Response.json({ ok: true, id });
+    }
+
+    /* Media bytes out — chunked stream, only for ids the record lists */
+    if (url.pathname === "/media-get" && request.method === "GET") {
+      const id = url.searchParams.get("id") || "";
+      await this.loadState();
+      const m = ((this.state && this.state.media) || []).find((x) => x && x.id === id);
+      if (!m) return new Response("not found", { status: 404 });
+      const store = this.ctx.storage;
+      let i = 0;
+      const stream = new ReadableStream({
+        async pull(ctrl) {
+          if (i >= m.chunks) { ctrl.close(); return; }
+          const part = await store.get("mb:" + id + ":" + i++);
+          ctrl.enqueue(new Uint8Array(part));
+        },
+      });
+      return new Response(stream, {
+        headers: {
+          "content-type": m.mime,
+          "content-length": String(m.size),
+          "cache-control": "private, max-age=3600",
+        },
+      });
+    }
+
     if (request.headers.get("Upgrade") !== "websocket") {
       return new Response("expected websocket", { status: 426 });
     }
@@ -434,6 +564,21 @@ export class BuildSession {
         ws.send(JSON.stringify({ type: "hello", state: this.state, exists, archived: false, rejected: true }));
       } catch {}
       return;
+    }
+
+    /* media rows are written by the upload path only — a client echo must
+       never lose one, and a done flag once set is monotonic */
+    if (this.state && Array.isArray(this.state.media)) {
+      const known = new Map(this.state.media.map((m) => [m.id, m]));
+      (Array.isArray(msg.state.media) ? msg.state.media : []).forEach((m) => {
+        if (m && m.id) known.set(m.id, m);
+      });
+      msg.state.media = [...known.values()];
+      if (msg.state.waitMedia && this.state.waitMedia &&
+          Array.isArray(msg.state.waitMedia.items) && Array.isArray(this.state.waitMedia.items)) {
+        const doneKeys = new Set(this.state.waitMedia.items.filter((i) => i.done).map((i) => i.key));
+        msg.state.waitMedia.items.forEach((i) => { if (doneKeys.has(i.key)) i.done = true; });
+      }
     }
 
     this.state = msg.state;

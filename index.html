@@ -314,6 +314,16 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
 .sess-list{display:grid;gap:8px;margin-top:8px}
 .sess-row{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .sess-main{flex:1;min-width:0;background:none;border:none;text-align:left;font:inherit;cursor:pointer;color:var(--ink);padding:0}
+.medrow{display:flex;align-items:center;gap:10px;justify-content:space-between;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px;flex-wrap:wrap}
+.medrow.got{border-color:#0a9668}
+.medlab{flex:1;min-width:160px;font-size:14.5px}
+.medstat{font-size:12.5px;color:var(--muted)}
+.medrow.got .medstat{color:#0a9668;font-weight:700}
+.waititem{display:flex;gap:10px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:8px;font-size:14.5px;cursor:pointer}
+.waititem input{margin-top:3px}
+.medthumb{display:inline-block;width:44%;min-width:130px;margin:6px 10px 6px 0;vertical-align:top}
+.medthumb img,.medthumb video{width:100%;border-radius:10px;border:1px solid var(--line);display:block;max-height:150px;object-fit:cover;background:#000}
+.medcap{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.35}
 .sess-main b{display:block;font-size:14px}
 .sess-meta{display:block;font-size:12px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sess-resend{flex:none}
@@ -387,6 +397,11 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
       <button class="btn" id="newSessNo" style="margin-top:8px">Keep this build</button>
     </div>
   </div>
+
+  <!-- rep's media-waiting strip: states the disposition in words, hosts the
+       resume/clear door. Removed from customer markup by the role gate —
+       the customer's waiting surface is #mediaCard below -->
+  <div class="livebar" id="waitBar" hidden></div>
 
   <!-- ============ DIAGRAM ============ -->
   <section class="stage empty" id="stage" aria-label="System diagram">
@@ -468,23 +483,23 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
         <path id="gasLine" d="M252 424 C 262 424, 268 420, 288 414" fill="none" stroke="#e8930c" stroke-width="3.5" stroke-dasharray="2 7" stroke-linecap="round" opacity="0"/>
 
         <!-- FUEL: propane tank (above ground) -->
-        <g class="piece" data-piece="fuel" id="svg-fuel-tank">
+        <g class="piece" data-piece="fuel" id="svg-fuel-tank" style="display:none">
           <rect class="halo" x="100" y="384" width="150" height="76" rx="18" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="110" y="398" width="126" height="44" rx="22" fill="url(#tankGrad)" stroke="#5b6b82" stroke-width="2.5"/>
           <rect x="160" y="386" width="26" height="13" rx="4" fill="#5b6b82"/>
           <circle cx="216" cy="408" r="7" fill="#fff" stroke="#5b6b82" stroke-width="2"/>
           <path d="M216 408 l4 -4" stroke="#d64545" stroke-width="2"/>
           <rect x="126" y="442" width="10" height="12" fill="#5b6b82"/><rect x="210" y="442" width="10" height="12" fill="#5b6b82"/>
-          <text id="tankLabel" x="168" y="426" text-anchor="middle" font-size="13" font-weight="800" fill="#33465e">500 gal LP</text>
-          <text x="173" y="482" text-anchor="middle" font-size="12" font-weight="700" fill="#47603a">FUEL</text>
+          <text id="tankLabel" x="168" y="426" text-anchor="middle" font-size="13" font-weight="800" fill="#33465e"></text>
+          <text id="fuelTag" x="173" y="482" text-anchor="middle" font-size="12" font-weight="700" fill="#47603a"></text>
         </g>
         <!-- FUEL: buried tank variant -->
         <g class="piece" data-piece="fuel" id="svg-fuel-buried" style="display:none">
           <rect class="halo" x="100" y="384" width="150" height="100" rx="18" fill="none" stroke="#e8930c" stroke-width="3"/>
           <path d="M160 398 a13 10 0 0 1 26 0 z" fill="#5b6b82"/>
           <rect class="body" x="110" y="428" width="126" height="44" rx="22" fill="url(#tankGrad)" stroke="#5b6b82" stroke-width="2.5" stroke-dasharray="6 4" opacity=".75"/>
-          <text id="tankLabelB" x="168" y="456" text-anchor="middle" font-size="13" font-weight="800" fill="#33465e">500 gal LP</text>
-          <text x="173" y="480" text-anchor="middle" font-size="12" font-weight="700" fill="#47603a">FUEL · BURIED</text>
+          <text id="tankLabelB" x="168" y="456" text-anchor="middle" font-size="13" font-weight="800" fill="#33465e"></text>
+          <text id="fuelTagB" x="173" y="480" text-anchor="middle" font-size="12" font-weight="700" fill="#47603a"></text>
         </g>
         <!-- FUEL: natural gas meter (alt) -->
         <g class="piece" data-piece="fuel" id="svg-fuel-ng" style="display:none">
@@ -493,15 +508,15 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <circle cx="174" cy="412" r="12" fill="#fff" stroke="#5b6b82" stroke-width="2"/>
           <path d="M174 412 l7 -6" stroke="#d64545" stroke-width="2.5"/>
           <rect x="166" y="448" width="16" height="14" fill="#5b6b82"/>
-          <text x="174" y="438" text-anchor="middle" font-size="10.5" font-weight="800" fill="#33465e">GAS METER</text>
-          <text x="173" y="482" text-anchor="middle" font-size="12" font-weight="700" fill="#47603a">FUEL</text>
+          <text id="ngMeterTag" x="174" y="438" text-anchor="middle" font-size="10.5" font-weight="800" fill="#33465e"></text>
+          <text id="fuelTagN" x="173" y="482" text-anchor="middle" font-size="12" font-weight="700" fill="#47603a"></text>
         </g>
 
         <!-- PAD / BASE + GENERATOR — base follows flood + siting answers:
              ground pad, elevated stand, or cantilever wall mount -->
-        <g class="piece" data-piece="pad" id="svg-pad">
+        <g class="piece" data-piece="pad" id="svg-pad" style="display:none">
           <rect class="halo" id="baseHalo" x="270" y="444" width="222" height="32" rx="8" fill="none" stroke="#e8930c" stroke-width="3"/>
-          <g id="basePadV">
+          <g id="basePadV" style="display:none">
             <rect class="body" x="278" y="452" width="206" height="17" rx="5" fill="#aeb9c6" stroke="#7c8a9c" stroke-width="2"/>
             <path d="M292 460 h180" stroke="#8fa0b3" stroke-width="2" stroke-dasharray="10 8"/>
           </g>
@@ -519,34 +534,30 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
             <path d="M597 394 h-7 M597 418 h-7" stroke="#5b6b82" stroke-width="3"/>
           </g>
         </g>
-        <g class="piece" data-piece="generator" id="svg-generator">
+        <g class="piece" data-piece="generator" id="svg-generator" style="display:none">
           <g id="genRig">
           <rect class="halo" x="286" y="336" width="198" height="120" rx="16" fill="none" stroke="#e8930c" stroke-width="3"/>
           <ellipse id="genShadow" cx="385" cy="452" rx="92" ry="7" fill="#000" opacity=".12"/>
           <rect class="body" x="296" y="346" width="178" height="102" rx="12" fill="url(#genGrad)" stroke="#33465e" stroke-width="3"/>
           <rect x="296" y="346" width="178" height="27" rx="12" fill="#33465e"/>
-          <text id="genBrand" x="385" y="364" text-anchor="middle" font-size="12.5" font-weight="800" fill="#ffd88a">GENERATOR</text>
+          <text id="genBrand" x="385" y="364" text-anchor="middle" font-size="12.5" font-weight="800" fill="#ffd88a"></text>
           <g stroke="#9fb0c3" stroke-width="4" stroke-linecap="round">
             <path d="M318 388 h76"/><path d="M318 404 h76"/><path d="M318 420 h76"/>
           </g>
           <circle cx="446" cy="402" r="17" fill="#dcf5ea" stroke="#0a9668" stroke-width="2.5"/>
           <path d="M447 390 l-7 13 h6 l-3 11 12 -15 h-7 z" fill="#0a9668"/>
-          <g id="boostBadge" style="display:none">
-            <rect x="312" y="424" width="118" height="17" rx="8" fill="#6d4bd8"/>
-            <text x="371" y="436" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">⚡ POWERBOOST</text>
-          </g>
-          <text id="genLabel" x="385" y="482" text-anchor="middle" font-size="13" font-weight="800" fill="#47603a">24 kW</text>
+          <text id="genLabel" x="385" y="482" text-anchor="middle" font-size="13" font-weight="800" fill="#47603a"></text>
           </g>
         </g>
         <!-- monitoring wifi -->
-        <g class="piece" data-piece="monitoring" id="svg-monitoring">
+        <g class="piece" data-piece="monitoring" id="svg-monitoring" style="display:none">
           <g fill="none" stroke="#1f5fd6" stroke-width="4" stroke-linecap="round">
             <path d="M359 320 a36 36 0 0 1 52 0"/><path d="M369 304 a22 22 0 0 1 32 0"/>
           </g>
           <circle cx="385" cy="330" r="5" fill="#1f5fd6"/>
         </g>
         <!-- cold weather kit -->
-        <g class="piece" data-piece="cold" id="svg-cold">
+        <g class="piece" data-piece="cold" id="svg-cold" style="display:none">
           <g stroke="#0e7c86" stroke-width="3" stroke-linecap="round">
             <path d="M322 470 v14 M314 477 h16 M316 471 l12 12 M328 471 l-12 12"/>
             <path d="M444 470 v14 M436 477 h16 M438 471 l12 12 M450 471 l-12 12"/>
@@ -574,40 +585,40 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
         </g>
 
         <!-- ATS on house wall -->
-        <g class="piece" data-piece="ats" id="svg-ats">
+        <g class="piece" data-piece="ats" id="svg-ats" style="display:none">
           <rect class="halo" x="598" y="290" width="58" height="96" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="606" y="298" width="42" height="80" rx="7" fill="#33465e" stroke="#1d2c42" stroke-width="2"/>
           <circle id="atsLight" cx="627" cy="314" r="5" fill="#35d99a"/>
           <rect x="616" y="330" width="22" height="5" rx="2" fill="#8fa5bd"/>
           <rect x="616" y="341" width="22" height="5" rx="2" fill="#8fa5bd"/>
           <rect x="616" y="352" width="22" height="5" rx="2" fill="#8fa5bd"/>
-          <text x="627" y="402" text-anchor="middle" font-size="11.5" font-weight="800" fill="#33465e">ATS</text>
+          <text id="atsTag" x="627" y="402" text-anchor="middle" font-size="11.5" font-weight="800" fill="#33465e"></text>
         </g>
 
         <!-- PANEL inside -->
-        <g class="piece" data-piece="panel" id="svg-panel">
+        <g class="piece" data-piece="panel" id="svg-panel" style="display:none">
           <rect class="halo" x="660" y="284" width="66" height="106" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="668" y="292" width="50" height="90" rx="6" fill="#e3e9f0" stroke="#5b6b82" stroke-width="2.5"/>
           <g fill="#5b6b82"><rect x="676" y="302" width="14" height="6" rx="2"/><rect x="696" y="302" width="14" height="6" rx="2"/><rect x="676" y="314" width="14" height="6" rx="2"/><rect x="696" y="314" width="14" height="6" rx="2"/><rect x="676" y="326" width="14" height="6" rx="2"/><rect x="696" y="326" width="14" height="6" rx="2"/><rect x="676" y="338" width="14" height="6" rx="2"/><rect x="696" y="338" width="14" height="6" rx="2"/></g>
           <rect x="676" y="354" width="34" height="16" rx="3" fill="#33465e"/>
-          <text x="693" y="278" text-anchor="middle" font-size="11.5" font-weight="800" fill="#33465e">PANEL</text>
+          <text id="panelTag" x="693" y="278" text-anchor="middle" font-size="11.5" font-weight="800" fill="#33465e"></text>
         </g>
         <!-- SURGE -->
-        <g class="piece" data-piece="surge" id="svg-surge">
+        <g class="piece" data-piece="surge" id="svg-surge" style="display:none">
           <rect class="halo" x="722" y="292" width="40" height="58" rx="9" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="729" y="299" width="26" height="44" rx="5" fill="#fdf0d9" stroke="#e8930c" stroke-width="2.5"/>
           <path d="M743 306 l-6 12 h5 l-3 10 11 -14 h-6 z" fill="#e8930c"/>
-          <text x="742" y="364" text-anchor="middle" font-size="10" font-weight="800" fill="#33465e">SURGE</text>
+          <text id="surgeTag" x="742" y="364" text-anchor="middle" font-size="10" font-weight="800" fill="#33465e"></text>
         </g>
         <!-- PERMIT placard -->
-        <g class="piece" data-piece="permit" id="svg-permit">
+        <g class="piece" data-piece="permit" id="svg-permit" style="display:none">
           <rect class="halo" x="722" y="376" width="46" height="52" rx="8" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="728" y="382" width="34" height="40" rx="4" fill="#ffffff" stroke="#0a9668" stroke-width="2.5"/>
           <path d="M735 398 l6 6 l12 -13" fill="none" stroke="#0a9668" stroke-width="3.5" stroke-linecap="round"/>
-          <text x="745" y="416" text-anchor="middle" font-size="8.5" font-weight="800" fill="#0a9668">PERMIT</text>
+          <text id="permitTag" x="745" y="416" text-anchor="middle" font-size="8.5" font-weight="800" fill="#0a9668"></text>
         </g>
         <!-- LOAD SHED -->
-        <g class="piece" data-piece="loadshed" id="svg-loadshed">
+        <g class="piece" data-piece="loadshed" id="svg-loadshed" style="display:none">
           <rect class="halo" x="636" y="420" width="98" height="34" rx="9" fill="none" stroke="#e8930c" stroke-width="3"/>
           <g class="body">
             <rect x="643" y="428" width="19" height="18" rx="4" fill="#dfeaff" stroke="#1f5fd6" stroke-width="2"/>
@@ -615,29 +626,34 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
             <rect x="689" y="428" width="19" height="18" rx="4" fill="#dfeaff" stroke="#1f5fd6" stroke-width="2"/>
             <rect x="712" y="428" width="19" height="18" rx="4" fill="#ffe9c9" stroke="#e8930c" stroke-width="2"/>
           </g>
-          <text x="685" y="416" text-anchor="middle" font-size="10.5" font-weight="800" fill="#33465e">LOAD SHED</text>
+          <text id="shedTag" x="685" y="416" text-anchor="middle" font-size="10.5" font-weight="800" fill="#33465e"></text>
         </g>
 
         <!-- INVERTER -->
-        <g class="piece" data-piece="inverter" id="svg-inverter">
+        <g class="piece" data-piece="inverter" id="svg-inverter" style="display:none">
           <rect class="halo" x="788" y="232" width="106" height="66" rx="12" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="796" y="240" width="90" height="50" rx="8" fill="#e9e2fd" stroke="#6d4bd8" stroke-width="2.5"/>
           <path d="M814 276 v-18 M806 268 q8 -8 16 0 q8 8 16 0" fill="none" stroke="#6d4bd8" stroke-width="3" stroke-linecap="round"/>
           <rect x="850" y="252" width="24" height="14" rx="3" fill="#6d4bd8"/>
-          <text x="841" y="312" text-anchor="middle" font-size="11.5" font-weight="800" fill="#33465e">INVERTER</text>
+          <text id="invTag" x="841" y="312" text-anchor="middle" font-size="11.5" font-weight="800" fill="#33465e"></text>
         </g>
-        <!-- BATTERY bank -->
-        <g class="piece" data-piece="battery" id="svg-battery">
+        <!-- BATTERY — the PowerBoost name lives on this piece only, and only
+             after the battery answer chooses it -->
+        <g class="piece" data-piece="battery" id="svg-battery" style="display:none">
           <rect class="halo" x="784" y="330" width="122" height="130" rx="14" fill="none" stroke="#e8930c" stroke-width="3"/>
           <g id="battMods"></g>
-          <text x="845" y="478" text-anchor="middle" font-size="12" font-weight="800" fill="#47603a">BATTERY BANK</text>
+          <g id="boostBadge" style="display:none">
+            <rect x="786" y="388" width="118" height="17" rx="8" fill="#6d4bd8"/>
+            <text id="boostTag" x="845" y="400" text-anchor="middle" font-size="10" font-weight="800" fill="#fff"></text>
+          </g>
+          <text id="battLabel" x="845" y="478" text-anchor="middle" font-size="12" font-weight="800" fill="#47603a"></text>
         </g>
 
         <!-- AC condensers (Part 1 — appear only when the AC questions are answered) -->
-        <g class="piece" data-piece="ac" id="svg-ac">
+        <g class="piece" data-piece="ac" id="svg-ac" style="display:none">
           <rect class="halo" x="482" y="392" width="112" height="82" rx="12" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect x="486" y="452" width="104" height="12" rx="4" fill="#aeb9c6" stroke="#7c8a9c" stroke-width="2"/>
-          <g id="acUnit1">
+          <g id="acUnit1" style="display:none">
             <rect class="body" x="492" y="402" width="44" height="50" rx="7" fill="#dfe6ee" stroke="#5b6b82" stroke-width="2.5"/>
             <ellipse cx="514" cy="410" rx="15" ry="5" fill="#b9c7d6" stroke="#5b6b82" stroke-width="1.5"/>
             <path d="M514 410 l10 -3 M514 410 l-4 9 M514 410 l-9 -5" stroke="#5b6b82" stroke-width="2"/>
@@ -649,29 +665,29 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
             <path d="M564 410 l10 -3 M564 410 l-4 9 M564 410 l-9 -5" stroke="#5b6b82" stroke-width="2"/>
             <path d="M548 424 h32 M548 432 h32 M548 440 h32" stroke="#9fb0c3" stroke-width="2.5"/>
           </g>
-          <text id="acLabel" x="538" y="482" text-anchor="middle" font-size="12" font-weight="800" fill="#47603a">AC</text>
+          <text id="acLabel" x="538" y="482" text-anchor="middle" font-size="12" font-weight="800" fill="#47603a"></text>
         </g>
 
         <!-- INFO-NEEDED tags (POTP gaps / rehash confirm-on-site) -->
-        <g class="needtag" id="tag-lra">
+        <g class="needtag" id="tag-lra" style="display:none">
           <rect x="452" y="352" width="150" height="24" rx="12" fill="#fff" stroke="#d64545" stroke-width="2" stroke-dasharray="5 4"/>
-          <text x="477" y="368" text-anchor="middle" font-size="11" font-weight="800" fill="#d64545">⚠ LRA NEEDED</text>
+          <text id="lraTagTxt" x="477" y="368" text-anchor="middle" font-size="11" font-weight="800" fill="#d64545"></text>
         </g>
-        <g class="needtag" id="tag-nec">
+        <g class="needtag" id="tag-nec" style="display:none">
           <rect x="276" y="300" width="196" height="24" rx="12" fill="#fff" stroke="#d64545" stroke-width="2" stroke-dasharray="5 4"/>
-          <text x="374" y="316" text-anchor="middle" font-size="11" font-weight="800" fill="#d64545">⚠ LOAD CALC NEEDED</text>
+          <text id="necTagTxt" x="374" y="316" text-anchor="middle" font-size="11" font-weight="800" fill="#d64545"></text>
         </g>
-        <g class="needtag" id="tag-gas">
+        <g class="needtag" id="tag-gas" style="display:none">
           <rect x="72" y="338" width="204" height="24" rx="12" fill="#fff" stroke="#d64545" stroke-width="2" stroke-dasharray="5 4"/>
-          <text x="174" y="354" text-anchor="middle" font-size="11" font-weight="800" fill="#d64545">⚠ GAS CAPACITY NEEDED</text>
+          <text id="gasTagTxt" x="174" y="354" text-anchor="middle" font-size="11" font-weight="800" fill="#d64545"></text>
         </g>
-        <g class="needtag" id="tag-panel">
+        <g class="needtag" id="tag-panel" style="display:none">
           <rect x="600" y="240" width="216" height="24" rx="12" fill="#fff" stroke="#d64545" stroke-width="2" stroke-dasharray="5 4"/>
-          <text x="708" y="256" text-anchor="middle" font-size="11" font-weight="800" fill="#d64545">⚠ PANEL DETAILS NEEDED</text>
+          <text id="panelTagTxt" x="708" y="256" text-anchor="middle" font-size="11" font-weight="800" fill="#d64545"></text>
         </g>
-        <g class="needtag" id="tag-site">
+        <g class="needtag" id="tag-site" style="display:none">
           <rect x="330" y="92" width="212" height="24" rx="12" fill="#fff" stroke="#d64545" stroke-width="2" stroke-dasharray="5 4"/>
-          <text x="436" y="108" text-anchor="middle" font-size="11" font-weight="800" fill="#d64545">⚠ SITE CHECKS NEEDED</text>
+          <text id="siteTagTxt" x="436" y="108" text-anchor="middle" font-size="11" font-weight="800" fill="#d64545"></text>
         </g>
 
         <rect x="0" y="468" width="960" height="3" fill="#000" opacity=".06"/>
@@ -679,7 +695,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
         <!-- APPLIANCE LOADS — fixed slots in the yard, each with its own
              line back to the panel. Appears once the load build selects it;
              tap one to cycle it: in the build → shed at AC start → out. -->
-        <g class="piece appliance" id="ap-fridge" data-appliance="fridge">
+        <g class="piece appliance" id="ap-fridge" data-appliance="fridge" style="display:none">
           <path class="apfeed" d="M693 384 V468 Q382.5 478 72 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="45" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="49" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
@@ -687,9 +703,9 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <path d="M55 507 h34 M58 519 h28" stroke="#9fb0c3" stroke-width="1.3" stroke-dasharray="3 2"/>
           <rect x="80" y="501" width="3" height="8" rx="1.5" fill="#5b6b82"/>
           <circle class="apled" cx="89" cy="499" r="3"/>
-          <text x="72" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Fridge</text>
+          <text id="apLabFridge" x="72" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a"></text>
         </g>
-        <g class="piece appliance" id="ap-fridge2" data-appliance="fridge2">
+        <g class="piece appliance" id="ap-fridge2" data-appliance="fridge2" style="display:none">
           <path class="apfeed" d="M693 384 V468 Q416.5 478 140 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="113" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="117" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
@@ -697,9 +713,9 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <rect x="121" y="510" width="38" height="16" rx="5" fill="#dfe6ee" stroke="#9fb0c3" stroke-width="1.5"/>
           <path d="M121 516 h38" stroke="#9fb0c3" stroke-width="1.4"/>
           <circle class="apled" cx="157" cy="499" r="3"/>
-          <text x="140" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Freezer</text>
+          <text id="apLabFreezer" x="140" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a"></text>
         </g>
-        <g class="piece appliance" id="ap-microwave" data-appliance="microwave">
+        <g class="piece appliance" id="ap-microwave" data-appliance="microwave" style="display:none">
           <path class="apfeed" d="M693 384 V468 Q450.5 478 208 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="181" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="185" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
@@ -708,9 +724,9 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <rect x="213" y="500" width="11" height="5" rx="1" fill="#0f1b2d"/>
           <circle cx="219" cy="510" r="1.7" fill="#9fb0c3"/><circle cx="219" cy="515" r="1.7" fill="#9fb0c3"/><circle cx="219" cy="520" r="1.7" fill="#9fb0c3"/>
           <circle class="apled" cx="225" cy="499" r="3"/>
-          <text x="208" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Microwave</text>
+          <text id="apLabMicrowave" x="208" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a"></text>
         </g>
-        <g class="piece appliance" id="ap-dishwasher" data-appliance="dishwasher">
+        <g class="piece appliance" id="ap-dishwasher" data-appliance="dishwasher" style="display:none">
           <path class="apfeed" d="M693 384 V468 Q484.5 478 276 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="249" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="253" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
@@ -719,9 +735,9 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <circle cx="266" cy="512" r="1.5" fill="#5b6b82"/><circle cx="274" cy="512" r="1.5" fill="#5b6b82"/><circle cx="282" cy="512" r="1.5" fill="#5b6b82"/>
           <path d="M258 518 h36" stroke="#9fb0c3" stroke-width="1.2"/>
           <circle class="apled" cx="293" cy="499" r="3"/>
-          <text x="276" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Dishwasher</text>
+          <text id="apLabDishwasher" x="276" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a"></text>
         </g>
-        <g class="piece appliance" id="ap-range" data-appliance="range">
+        <g class="piece appliance" id="ap-range" data-appliance="range" style="display:none">
           <path class="apfeed" d="M693 384 V468 Q518.5 478 344 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="317" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="321" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
@@ -730,9 +746,9 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <rect x="326" y="514" width="36" height="10" rx="2" fill="#dfe6ee" stroke="#9fb0c3" stroke-width="1.2"/>
           <path d="M332 518 h24" stroke="#5b6b82" stroke-width="1.8" stroke-linecap="round"/>
           <circle class="apled" cx="361" cy="499" r="3"/>
-          <text x="344" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Range</text>
+          <text id="apLabRange" x="344" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a"></text>
         </g>
-        <g class="piece appliance" id="ap-washer" data-appliance="washer">
+        <g class="piece appliance" id="ap-washer" data-appliance="washer" style="display:none">
           <path class="apfeed" d="M693 384 V468 Q552.5 478 412 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="385" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="389" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
@@ -741,9 +757,9 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <circle cx="412" cy="514" r="8" fill="#dfeaff" stroke="#1f5fd6" stroke-width="2"/>
           <circle cx="412" cy="514" r="3.5" fill="#bcd7f5"/>
           <circle class="apled" cx="429" cy="499" r="3"/>
-          <text x="412" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Washer</text>
+          <text id="apLabWasher" x="412" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a"></text>
         </g>
-        <g class="piece appliance" id="ap-dryer" data-appliance="dryer">
+        <g class="piece appliance" id="ap-dryer" data-appliance="dryer" style="display:none">
           <path class="apfeed" d="M693 384 V468 Q586.5 478 480 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="453" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="457" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
@@ -751,9 +767,9 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <circle cx="480" cy="514" r="8" fill="#fdf0d9" stroke="#e8930c" stroke-width="2"/>
           <path d="M466 521 h28 M466 524 h28" stroke="#9fb0c3" stroke-width="1.4"/>
           <circle class="apled" cx="497" cy="499" r="3"/>
-          <text x="480" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Dryer</text>
+          <text id="apLabDryer" x="480" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a"></text>
         </g>
-        <g class="piece appliance" id="ap-waterheater" data-appliance="waterheater">
+        <g class="piece appliance" id="ap-waterheater" data-appliance="waterheater" style="display:none">
           <path class="apfeed" d="M693 384 V468 Q620.5 478 548 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="521" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="525" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
@@ -763,9 +779,9 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <path d="M548 508 l2.5 -2.5" stroke="#d64545" stroke-width="1.2"/>
           <circle cx="548" cy="520" r="2.5" fill="#9fb0c3"/>
           <circle class="apled" cx="565" cy="499" r="3"/>
-          <text x="548" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Water heater</text>
+          <text id="apLabWaterheater" x="548" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a"></text>
         </g>
-        <g class="piece appliance" id="ap-wellpump" data-appliance="wellpump">
+        <g class="piece appliance" id="ap-wellpump" data-appliance="wellpump" style="display:none">
           <path class="apfeed" d="M693 384 V468 Q654.5 478 616 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="589" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="593" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
@@ -774,9 +790,9 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <rect x="605" y="514" width="7" height="9" rx="2" fill="#dfeaff" stroke="#1f5fd6" stroke-width="1"/>
           <path d="M612 522 q3 -2.5 6 0 q3 2.5 6 0" stroke="#1f5fd6" stroke-width="1.4" fill="none"/>
           <circle class="apled" cx="633" cy="499" r="3"/>
-          <text x="616" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Well pump</text>
+          <text id="apLabWellpump" x="616" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a"></text>
         </g>
-        <g class="piece appliance" id="ap-sump" data-appliance="sump">
+        <g class="piece appliance" id="ap-sump" data-appliance="sump" style="display:none">
           <path class="apfeed" d="M693 384 V468 Q688.5 478 684 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="657" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="661" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
@@ -785,9 +801,9 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <path d="M668 526 h30 l-5 -8 h-20 z" fill="#dfe6ee" stroke="#9fb0c3" stroke-width="1.5"/>
           <path d="M670 524 q3 -2.5 6 0 q3 2.5 6 0 q3 -2.5 6 0" stroke="#1f5fd6" stroke-width="1.4" fill="none"/>
           <circle class="apled" cx="701" cy="499" r="3"/>
-          <text x="684" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Sump pump</text>
+          <text id="apLabSump" x="684" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a"></text>
         </g>
-        <g class="piece appliance" id="ap-pool" data-appliance="pool">
+        <g class="piece appliance" id="ap-pool" data-appliance="pool" style="display:none">
           <path class="apfeed" d="M693 384 V468 Q722.5 478 752 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="725" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="729" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
@@ -796,9 +812,9 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <rect x="755" y="510" width="11" height="10" rx="2" fill="#5b6b82"/>
           <path d="M764 521 q3 -2.5 6 0" stroke="#1f5fd6" stroke-width="1.4" fill="none"/>
           <circle class="apled" cx="769" cy="499" r="3"/>
-          <text x="752" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Pool pump</text>
+          <text id="apLabPool" x="752" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a"></text>
         </g>
-        <g class="piece appliance" id="ap-hottub" data-appliance="hottub">
+        <g class="piece appliance" id="ap-hottub" data-appliance="hottub" style="display:none">
           <path class="apfeed" d="M693 384 V468 Q756.5 478 820 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="793" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="797" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
@@ -806,9 +822,9 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <ellipse cx="820" cy="518" rx="14" ry="4.5" fill="#bcd7f5"/>
           <circle cx="810" cy="516" r="1.4" fill="#fff"/><circle cx="820" cy="515" r="1.4" fill="#fff"/><circle cx="830" cy="516" r="1.4" fill="#fff"/>
           <circle class="apled" cx="837" cy="499" r="3"/>
-          <text x="820" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">Hot tub</text>
+          <text id="apLabHottub" x="820" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a"></text>
         </g>
-        <g class="piece appliance" id="ap-ev" data-appliance="ev">
+        <g class="piece appliance" id="ap-ev" data-appliance="ev" style="display:none">
           <path class="apfeed" d="M693 384 V468 Q790.5 478 888 492" fill="none" stroke="#8a97a8" stroke-width="2.5"/>
           <rect class="halo" x="861" y="490" width="54" height="44" rx="10" fill="none" stroke="#e8930c" stroke-width="3"/>
           <rect class="body" x="865" y="494" width="46" height="34" rx="7" fill="#f6f8fa" stroke="#5b6b82" stroke-width="2"/>
@@ -817,7 +833,7 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
           <path d="M886 499 l-3.5 6 h2.6 l-2 5.5 5.5 -7 h-2.6 z" fill="#ffd88a"/>
           <path d="M889 508 C 897 514 899 522 895 528" stroke="#5b6b82" stroke-width="2" fill="none" stroke-linecap="round"/>
           <circle class="apled" cx="905" cy="499" r="3"/>
-          <text x="888" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a">EV charger</text>
+          <text id="apLabEv" x="888" y="543" text-anchor="middle" font-size="9" font-weight="700" fill="#47603a"></text>
         </g>
       </svg>
       <div class="cat-shell" id="catStage" hidden style="margin:12px"></div>
@@ -835,6 +851,9 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
 
   <!-- ============ FLOW + SUMMARY ============ -->
   <div class="grid">
+    <!-- customer lead surface while the build is parked for pictures:
+         the request list heads their view, above everything else -->
+    <section class="card" id="mediaCard" hidden aria-live="polite"></section>
     <section class="card" id="flowCard" aria-live="polite"></section>
 
     <div class="sticky">
@@ -851,6 +870,8 @@ body.sheet-open #printSheet{display:block;position:fixed;inset:0;z-index:80;over
         <ul class="inc" id="incList"></ul>
         <div class="compare" id="compareBox"></div>
       </section>
+
+      <section class="card" id="mediaPanel" hidden style="margin-top:16px"></section>
 
       <section class="card" style="margin-top:16px">
         <h2>What stays on in an outage</h2>
@@ -1118,7 +1139,7 @@ function brandBuildLine(br){
   if(answered("fuel")) parts.push(specFor("fuel"));
   if(answered("ats")) parts.push((A.ats||"")+" transfer switch");
   if(A.battType==="bank") parts.push((A.batt*5)+" kWh battery bank");
-  if(A.battType==="boost" && br==="Kohler") parts.push("PowerBoost");
+  if(A.battType==="boost" && br==="Kenerator") parts.push("PowerBoost");
   if(answered("loadshed") && A.loadshed!=="none") parts.push("load-shed ("+A.loadshed+")");
   if(A.surge==="yes") parts.push("whole-home surge");
   if(A.monitoring==="yes") parts.push("monitoring");
@@ -1149,8 +1170,8 @@ function outageRows(){
     rows.push(["Silent overnight power — no engine running", b, b ? "Battery" : "Generator runs all night"]);
   }
   if(A.battType==="boost"){
-    var koh = !!(A.brands && A.brands.indexOf("Kohler")>=0);
-    rows.push(["AC starting surge — battery-assisted", koh, koh ? "PowerBoost" : "PowerBoost is Kohler only"]);
+    var ken = !!(A.brands && A.brands.indexOf("Kenerator")>=0);
+    rows.push(["AC starting surge — battery-assisted", ken, ken ? "PowerBoost" : "PowerBoost is Kenerator only"]);
   }
   return rows;
 }
@@ -1466,7 +1487,7 @@ var STEPS = [
  /* ---- PART 3 : THE BUILD ---- */
  {id:"genBrand", part:3, piece:"generator", st:"ServiceTitan intake · Generator brand",
   q:"Which brand — or brands — are we building around?",
-  help:"Pick one, or pick more than one and the build gets quoted each way — same load, same scope, brand is the only difference. Brand decides the enclosure, the warranty terms, and which extras exist — PowerBoost, for example, is a Kohler feature.",
+  help:"Pick one, or pick more than one and the build gets quoted each way — same load, same scope, brand is the only difference. Brand decides the enclosure, the warranty terms, and which extras exist.",
   type:"brands"},
  {id:"genKw", part:3, piece:"generator", st:"ServiceTitan intake · Generator size (kW)",
   q:"What size generator?",
@@ -1488,7 +1509,7 @@ var STEPS = [
   q:"What are we working with at the panel?",
   help:"Service size and panel room decide whether the switch drops in clean — or whether panel work belongs in the build, up front, instead of as a mid-install surprise.",
   type:"service"},
- {id:"battery", part:3, piece:"battery", st:"ServiceTitan intake · Battery / PowerBoost",
+ {id:"battery", part:3, piece:"battery", st:"ServiceTitan intake · Battery",
   q:"Add stored power to the build?",
   help:"Stored power runs the home silently — no engine at all — and covers the seconds before the generator starts, so nothing blinks.",
   type:"battery"},
@@ -1570,6 +1591,8 @@ var skipped = {};       // rep-skipped questions — still open items, never dro
 var inHome = false;     // rep marked the outcome as an in-home booking
 var photos = {};        // stepId -> [dataURL...] camera-assist photos, synced live
 var meas = null;        // measurement module state (guided spot walk)
+var waitMedia = null;   // rep's saved disposition: {items:[{key,label,done?}], ts} — parked for customer media
+var media = [];         // session media META only — ids, item keys, sizes, times; bytes live in the room's durable store
 /* the summary carries the app's own address — derived from the page's
    location, never typed: the live session's join link when one is up,
    the plain app address in solo */
@@ -1619,6 +1642,11 @@ function pieceOn(piece){
   }
   return false;
 }
+/* the battery piece in the PICTURE shows for either battery product —
+   the bank (sized in modules) or PowerBoost (the battery line). Only the
+   bank feeds the power-flow semantics, so the flow/stats keep pieceOn —
+   the picture uses this. Either way the piece exists only post-answer. */
+function battPieceOn(){ return A.battType==="bank" || A.battType==="boost"; }
 function specFor(id){
   switch(id){
     case "zip":
@@ -1725,6 +1753,28 @@ function drawBattMods(){
 
 /* ================= diagram render ================= */
 var SVG_FOR = {generator:"svg-generator",ats:"svg-ats",battery:"svg-battery",inverter:"svg-inverter",pad:"svg-pad",panel:"svg-panel",loadshed:"svg-loadshed",surge:"svg-surge",monitoring:"svg-monitoring",cold:"svg-cold",permit:"svg-permit",ac:"svg-ac"};
+/* render-on-answer: an unanswered piece carries NO label text in the markup
+   at all — every label below is injected only while its piece is painted,
+   and cleared the moment the piece hides. Dynamic labels (genBrand,
+   genLabel, tankLabel, battLabel, acLabel, boostTag) are NOT in this map;
+   they are filled by the per-piece code below, gated on the same answer. */
+var PIECE_TEXT = {
+  fuelTag:"FUEL", fuelTagB:"FUEL · BURIED", fuelTagN:"FUEL", ngMeterTag:"GAS METER",
+  atsTag:"ATS", panelTag:"PANEL", surgeTag:"SURGE", permitTag:"PERMIT",
+  shedTag:"LOAD SHED", invTag:"INVERTER",
+  lraTagTxt:"⚠ LRA NEEDED", necTagTxt:"⚠ LOAD CALC NEEDED",
+  gasTagTxt:"⚠ GAS CAPACITY NEEDED", panelTagTxt:"⚠ PANEL DETAILS NEEDED",
+  siteTagTxt:"⚠ SITE CHECKS NEEDED",
+  apLabFridge:"Fridge", apLabFreezer:"Freezer", apLabMicrowave:"Microwave",
+  apLabDishwasher:"Dishwasher", apLabRange:"Range", apLabWasher:"Washer",
+  apLabDryer:"Dryer", apLabWaterheater:"Water heater", apLabWellpump:"Well pump",
+  apLabSump:"Sump pump", apLabPool:"Pool pump", apLabHottub:"Hot tub", apLabEv:"EV charger"
+};
+function paintPieceText(el, on){
+  el.querySelectorAll("text").forEach(function(t){
+    t.textContent = (on && PIECE_TEXT[t.id]) ? PIECE_TEXT[t.id] : "";
+  });
+}
 /* catalog trades show the customer's shell photo + option renders instead
    of the generator diagram */
 function renderCatStage(){
@@ -1750,9 +1800,16 @@ function renderDiagram(){
   }
   if(svgEl) svgEl.style.display = "";
   if(cs0) cs0.hidden = true;
+  /* bone-dry law, structural: every piece carries display:none in the markup
+     and gets painted only when its question is answered — the same answered
+     state the build list reads. No authored defaults can leak through. */
   Object.keys(SVG_FOR).forEach(function(p){
     var el = document.getElementById(SVG_FOR[p]);
-    if(el) el.classList.toggle("shown", pieceOn(p));
+    if(!el) return;
+    var on = p==="battery" ? battPieceOn() : pieceOn(p);
+    el.style.display = on ? "" : "none";
+    el.classList.toggle("shown", on);
+    paintPieceText(el, on);
   });
   /* fuel variants */
   var lp = A.fuel==="lp", buried = lp && A.tankLoc==="Buried";
@@ -1760,11 +1817,10 @@ function renderDiagram(){
   tA.style.display = (lp && !buried) ? "" : "none";
   tB.style.display = buried ? "" : "none";
   tN.style.display = A.fuel==="ng" ? "" : "none";
+  paintPieceText(tA, lp && !buried); paintPieceText(tB, buried); paintPieceText(tN, A.fuel==="ng");
   [tA,tB,tN].forEach(function(el){ el.classList.toggle("shown", pieceOn("fuel")); });
-  if(lp){
-    document.getElementById("tankLabel").textContent = (A.tank||"500")+" gal LP";
-    document.getElementById("tankLabelB").textContent = (A.tank||"500")+" gal LP";
-  }
+  if(lp && !buried) document.getElementById("tankLabel").textContent = (A.tank||"500")+" gal LP";
+  if(buried) document.getElementById("tankLabelB").textContent = (A.tank||"500")+" gal LP";
   document.getElementById("gasLine").style.opacity = pieceOn("fuel") && pieceOn("generator") ? 1 : 0;
   /* generator labels */
   if(pieceOn("generator")){
@@ -1775,8 +1831,15 @@ function renderDiagram(){
     } else gbEl.textContent = "GENERATOR";
     document.getElementById("genLabel").textContent = A.genKw+" kW "+(parseInt(A.genKw)>=26?"LIQUID-COOLED":"AIR-COOLED");
   }
-  document.getElementById("boostBadge").style.display = (A.battType==="boost" && pieceOn("generator") && A.brands && A.brands.indexOf("Kohler")>=0) ? "" : "none";
+  /* the PowerBoost name rides the BATTERY piece only — after the battery
+     answer picks it; the generator never carries another product's name */
+  document.getElementById("boostBadge").style.display = A.battType==="boost" ? "" : "none";
+  /* the word exists in the DOM only while the boost answer stands — a bank
+     answer or no answer leaves no PowerBoost string anywhere in the markup */
+  var btg = document.getElementById("boostTag"); if(btg) btg.textContent = A.battType==="boost" ? "⚡ POWERBOOST" : "";
+  document.getElementById("battLabel").textContent = battPieceOn() ? (A.battType==="boost" ? "POWERBOOST" : "BATTERY BANK") : "";
   /* AC units */
+  document.getElementById("acUnit1").style.display = pieceOn("ac") ? "" : "none";
   document.getElementById("acUnit2").style.display = (A.acCount==="2"||A.acCount==="3") ? "" : "none";
   if(pieceOn("ac")){
     var lbl = "AC · "+(A.acCount==="1"?"1 SYSTEM":A.acCount+" SYSTEMS");
@@ -1813,20 +1876,20 @@ function renderDiagram(){
   var gaps = currentGaps();
   var tagFor = {lra:"tag-lra", nec:"tag-nec", gasbtu:"tag-gas", gasline:"tag-gas", spaces:"tag-panel", meterpanel:"tag-panel", flood:"tag-site", clearance:"tag-site", acTon:"tag-lra"};
   var seen = {};
-  Object.keys(tagFor).forEach(function(id){ document.getElementById(tagFor[id]).classList.remove("shown"); });
+  Object.keys(tagFor).forEach(function(id){ var t=document.getElementById(tagFor[id]); t.classList.remove("shown"); t.style.display="none"; paintPieceText(t,false); });
   gaps.forEach(function(id){
     var t = tagFor[id]; if(!t || seen[t]) return; seen[t] = true;
     var piece = id==="acTon" ? "ac" : stepById(id).piece;
     var pieceVisible = piece==="site" ? (answered("service") || Object.keys(hard).length>0) : pieceOn(piece);
     var inFlow = mode==="potp" ? true : hard[id]==="dk";
-    if(pieceVisible && inFlow) document.getElementById(t).classList.add("shown");
+    if(pieceVisible && inFlow){ var tg=document.getElementById(t); tg.classList.add("shown"); tg.style.display=""; paintPieceText(tg,true); }
   });
   /* on the customer screen the info-needed tags carry plain labels only —
      the technical hard-question names never render there */
   if(isCustomerView()){
     var CUST_TAG = {"tag-lra":"⚠ TO CONFIRM","tag-nec":"⚠ ELECTRICAL CHECK","tag-gas":"⚠ GAS SUPPLY CHECK","tag-panel":"⚠ ELECTRICAL CHECK","tag-site":"⚠ PLACEMENT CHECK"};
     Object.keys(CUST_TAG).forEach(function(tid){
-      var tx = document.getElementById(tid); if(!tx) return;
+      var tx = document.getElementById(tid); if(!tx || tx.style.display==="none") return;
       var txt = tx.querySelector("text"); if(txt) txt.textContent = CUST_TAG[tid];
     });
   }
@@ -1838,6 +1901,8 @@ function renderDiagram(){
     var on = loadApplianceOn(a.id);
     var out = !on && applianceOut(a.id);
     var shed = on && isShedAppliance(a.id);
+    el.style.display = (on || out) ? "" : "none";
+    paintPieceText(el, on || out);
     el.classList.toggle("shown", on || out);
     el.classList.toggle("shed", shed);
     el.classList.toggle("out", out);
@@ -1846,7 +1911,7 @@ function renderDiagram(){
   drawBattMods();
   /* status line */
   var stage = document.getElementById("stage");
-  var anyPiece = Object.keys(SVG_FOR).some(function(p){ return pieceOn(p); }) || pieceOn("fuel");
+  var anyPiece = Object.keys(SVG_FOR).some(function(p){ return p==="battery" ? battPieceOn() : pieceOn(p); }) || pieceOn("fuel");
   stage.classList.toggle("empty", !anyPiece && !outage);
   var t = document.getElementById("statusText");
   if(outage) t.textContent = "OUTAGE — utility power is down";
@@ -1861,6 +1926,7 @@ var SUMMARY_NAMES = {zip:"Service branch",acCount:"AC systems",acTon:"Main AC to
 var PIECE_OF_STEP = {acCount:"ac",acTon:"ac",acTon2:"ac",acBackup:"ac",loadsKitchen:"load",loadsHome:"load",genBrand:"generator",genKw:"generator",pad:"pad",fuel:"fuel",ats:"ats",service:"panel",battery:"battery",loadshed:"loadshed",surge:"surge",monitoring:"monitoring",cold:"cold",permit:"permit"};
 
 function renderSummary(){
+  paintMediaUI();
   if(isCatalog()){ renderCatSummaryPanel(); paintName(); updateNameGate(); noteLocalSession(); if(sessOpen) renderSessionList(); return; }
   var list = steps();
   var inCount = SUMMARY_IDS.filter(function(id){
@@ -2044,6 +2110,7 @@ function renderFlow(){
     '<div id="assistRow"></div>'+
     '<div class="qnav"><button class="btn" id="qBack" '+(cur===0?"disabled":"")+'>← Back</button>'+
     (!isCustomerView() && !answered(s.id) ? '<button class="btn" id="qSkip">Skip</button>' : '')+
+    (!isCustomerView() ? '<button class="btn" id="qWait" title="Park this build until the customer sends pictures or video">⏸ Waiting on pics</button>' : '')+
     '<span class="spacer"></span>'+
     '<button class="btn primary" id="qNext">'+(cur===list.length-1 ? "Finish →" : "Next →")+'</button></div>';
   card.innerHTML = html;
@@ -2054,6 +2121,8 @@ function renderFlow(){
   card.querySelector("#qNext").addEventListener("click", function(){ advance(); });
   var qsk = card.querySelector("#qSkip");
   if(qsk) qsk.addEventListener("click", function(){ skipped[s.id] = true; advance(); });
+  var qwt = card.querySelector("#qWait");
+  if(qwt) qwt.addEventListener("click", function(){ openWaitPicker(); });
   var ar = card.querySelector("#assistRow"); if(ar){ ar.innerHTML = assistRowHTML(s); wireAssist(card, s); }
   updateNextState(s);
 }
@@ -2257,7 +2326,7 @@ function buildQuestionBody(s, box){
   if(s.id==="battery"){
     box.innerHTML = chipsHTML([
       {v:"bank",l:"Battery bank",s:"Silent stored power, sized below"},
-      {v:"boost",l:"PowerBoost",s:"Battery assist built into the generator"},
+      {v:"boost",l:"PowerBoost",s:"Battery bank + inverter"},
       {v:"none",l:"No battery",s:"Generator only"}
     ], A.battType);
     wireChips(box, s, function(){ return A.battType; }, function(v){
@@ -2288,10 +2357,10 @@ function buildQuestionBody(s, box){
       lab.querySelector("#bPlus").addEventListener("click", function(){ if(A.batt<4){ A.batt++; renderFlowSoft(s); afterAnswer(s); } });
     }
     if(A.battType==="boost"){
-      box.insertAdjacentHTML("beforeend", '<div class="note"><b>PowerBoost</b> pairs a battery with the generator so starting surges — the AC kicking on — get covered without jumping to the next generator size. Watch the badge land on the generator in the picture.</div>');
+      box.insertAdjacentHTML("beforeend", '<div class="note"><b>PowerBoost</b> pairs a battery bank + inverter with the generator so starting surges — the AC kicking on — get covered without jumping to the next generator size. Watch the name land on the battery in the picture.</div>');
     }
-    if(A.battType==="boost" && (!A.brands || A.brands.indexOf("Kohler")<0)){
-      box.insertAdjacentHTML("beforeend", '<div class="note" style="color:var(--red)"><b>Heads up:</b> PowerBoost is a Kohler feature, and Kohler isn\'t one of the brands on this build. Add Kohler at the brand step, or switch to the battery bank.</div>');
+    if(A.battType==="boost" && (!A.brands || A.brands.indexOf("Kenerator")<0)){
+      box.insertAdjacentHTML("beforeend", '<div class="note" style="color:var(--red)"><b>Heads up:</b> PowerBoost is the Kenerator line, and Kenerator isn\'t one of the brands on this build. Add Kenerator at the brand step, or switch to the battery bank.</div>');
     }
     return;
   }
@@ -2860,9 +2929,9 @@ function modeNoteHTML(m){
     : "<span><b>Price over the phone.</b> Not a pricing tool — it's the wall. Whatever the customer can tell us goes on the picture; everything an accurate quote still needs stays tagged on it, in plain sight.</span>";
 }
 function paintMode(){
-  document.getElementById("modeRehash").classList.toggle("active", mode==="rehash");
-  document.getElementById("modePotp").classList.toggle("active", mode==="potp");
-  document.getElementById("modeNote").innerHTML = modeNoteHTML(mode);
+  var mr = document.getElementById("modeRehash"); if(mr) mr.classList.toggle("active", mode==="rehash");
+  var mp = document.getElementById("modePotp"); if(mp) mp.classList.toggle("active", mode==="potp");
+  var mn = document.getElementById("modeNote"); if(mn) mn.innerHTML = modeNoteHTML(mode);
 }
 function setMode(m){
   if(viewArchived()) return;   /* archived rooms are read-only — mode is record state */
@@ -5342,11 +5411,15 @@ function sessRowHTML(code){
   var prog = !c ? "checking…" : (!c.exists ? "session unavailable" : arch ? "Archived — read-only" : progressFor(st));
   var act = st && st.ts ? " · active "+timeAgo(st.ts) : "";
   var ro = st && st.reopened ? " · Reopened "+new Date(st.reopened.ts||st.reopened).toLocaleDateString() : "";
+  /* the waiting disposition shows in words on the row — never color-only */
+  var wm = st && st.waitMedia && Array.isArray(st.waitMedia.items) && st.waitMedia.items.length
+    ? " · "+((Array.isArray(st.media) && st.media.length) ? "Pictures received" : "Waiting on pictures/videos")
+    : "";
   /* an archived link is dead — no resend; the row carries the one door
      back: Reopen, under the record's ORIGINAL link */
   return '<div class="sess-row" data-code="'+code+'">'+
     '<button class="sess-main" type="button"><b>'+escH(nm)+'</b>'+
-    '<span class="sess-meta"><code>'+code+'</code>'+tr+(br?' · '+escH(br):'')+' · '+prog+act+ro+'</span></button>'+
+    '<span class="sess-meta"><code>'+code+'</code>'+tr+(br?' · '+escH(br):'')+' · '+prog+act+ro+wm+'</span></button>'+
     (arch?'<button class="btn sess-reopen" type="button">Reopen</button>':'<button class="btn sess-resend" type="button">Resend link</button>')+'</div>';
 }
 /* Home-page open is a resume, not a fresh join: pull the room's stored
@@ -5449,12 +5522,12 @@ async function refreshSessionList(){
   renderSessionList();
 }
 function sessionState(){
-  return {A:A, hard:hard, mode:mode, cur:cur, finished:finished, outage:outage, cameFromPotp:cameFromPotp, carriedGaps:carriedGaps, skipped:skipped, inHome:inHome, photos:photos, meas:meas, custName:custName, reopened:reopened, trade:trade, cat:cat, ts:Date.now()};
+  return {A:A, hard:hard, mode:mode, cur:cur, finished:finished, outage:outage, cameFromPotp:cameFromPotp, carriedGaps:carriedGaps, skipped:skipped, inHome:inHome, photos:photos, meas:meas, custName:custName, reopened:reopened, trade:trade, cat:cat, waitMedia:waitMedia, media:media, ts:Date.now()};
 }
 function hasLocalState(){
   return finished || cur>0 || cameFromPotp || outage || mode==="potp" || !!custName ||
     Object.keys(A).length>0 || Object.keys(hard).length>0 || Object.keys(skipped).length>0 ||
-    Object.keys(photos).length>0 || inHome || carriedGaps.length>0 || !!meas || !!cat;
+    Object.keys(photos).length>0 || inHome || carriedGaps.length>0 || !!meas || !!cat || !!waitMedia || media.length>0;
 }
 function stableJSON(v){
   if(v===null || typeof v!=="object") return JSON.stringify(v);
@@ -5511,6 +5584,8 @@ function applyRemote(msg, code){
     reopened = s.reopened || null;
     trade = s.trade==="kitchen"||s.trade==="bathroom" ? s.trade : "generator";
     cat = s.cat || null;
+    waitMedia = s.waitMedia && typeof s.waitMedia==="object" ? s.waitMedia : null;
+    media = Array.isArray(s.media) ? s.media : [];
     /* grouped-prices law: the customer payload carries NO per-line price
        fields — totals only. Strip on intake, not just at render */
     if(cat && LS.role!=="rep") stripCustomerPrices(cat);
@@ -5537,19 +5612,24 @@ function stripCustomerPrices(c){
 function liveLink(code){ return location.origin + "/session/" + code; }
 function showLiveBar(role, code){
   document.getElementById("liveBar").hidden = false;
-  document.getElementById("liveLabel").textContent = role==="rep" ? "You’re hosting" : "Live session";
-  document.getElementById("liveCode").textContent = code;
+  /* on the customer view the rep furniture (label/code/link/copy/note) is
+     removed from the markup entirely — every write is null-guarded */
+  var el = document.getElementById("liveLabel");
+  if(el) el.textContent = role==="rep" ? "You’re hosting" : "Live session";
+  el = document.getElementById("liveCode"); if(el) el.textContent = code;
   var inp = document.getElementById("liveLink");
-  inp.value = liveLink(code);
-  document.getElementById("liveNote").textContent = role==="rep"
+  if(inp) inp.value = liveLink(code);
+  el = document.getElementById("liveNote");
+  if(el) el.textContent = role==="rep"
     ? "Send this link — whoever opens it builds on this same screen, live."
     : "You’re on the rep’s live build — every answer shows up here as it’s given.";
   var lb = document.getElementById("liveBtn"); if(lb) lb.style.display = "none";
-  document.getElementById("liveRejoin").hidden = true;
+  el = document.getElementById("liveRejoin"); if(el) el.hidden = true;
   var ns = document.getElementById("liveNewSess"); if(ns) ns.hidden = role!=="rep";
   var nb = document.getElementById("newSessBox"); if(nb) nb.hidden = true;
-  if(viewArchived()) document.getElementById("liveNote").textContent =
-    "Archived — read-only. Kept exactly as it was; start a new session below when you're ready.";
+  if(viewArchived()){ el = document.getElementById("liveNote");
+    if(el) el.textContent =
+    "Archived — read-only. Kept exactly as it was; start a new session below when you're ready."; }
 }
 function joinCoverError(){
   var jc = document.getElementById("joinCover"); if(!jc || jc.hidden) return;
@@ -5630,7 +5710,7 @@ function connectLive(code, role){
   };
   ws.onclose = function(){
     if(LS.left || LS.code!==code || LS.ws!==ws) return;
-    document.getElementById("liveNote").textContent = "Connection dropped — reconnecting…";
+    var lnd = document.getElementById("liveNote"); if(lnd) lnd.textContent = "Connection dropped — reconnecting…";
     setTimeout(function(){ if(!LS.left && LS.code===code && LS.ws===ws) connectLive(code, role); }, 2000);
   };
 }
@@ -5667,11 +5747,12 @@ document.getElementById("liveLeave").addEventListener("click", function(){
   var nsc = document.getElementById("newSessBox"); if(nsc) nsc.hidden = true;
   document.getElementById("liveBar").hidden = true;
   var lb = document.getElementById("liveBtn"); if(lb) lb.style.display = "";
-  document.getElementById("liveRejoin").hidden = true;
+  var lr = document.getElementById("liveRejoin"); if(lr) lr.hidden = true;
   paintName();
 });
 document.getElementById("liveRejoin").addEventListener("click", function(){
-  var c = document.getElementById("liveCode").textContent;
+  var lc = document.getElementById("liveCode");
+  var c = lc && lc.textContent;
   if(c) connectLive(c, "rep");
 });
 /* host-only door: archive this build on the server — kept, readable,
@@ -5740,6 +5821,230 @@ paintName();
 renderSessionList();
 refreshSessionList();
 setInterval(function(){ if(!isCustomerView()) refreshSessionList(); }, 30000);
+
+/* ============ MEDIA WAITING — pictures/videos from the customer ============
+   The rep parks a session with a plain-worded request list (fixed order —
+   never re-sorted). Bytes live chunked in the room's Durable Object; the
+   session JSON carries META ONLY (id, item key, mime, size, arrival time).
+   Server type/size checks are the law; the client checks are courtesy. */
+var MEDIA_REQUESTS = [
+  {key:"panel",     label:"Your electrical panel (door open)"},
+  {key:"padspot",   label:"Where the generator will sit"},
+  {key:"gasmeter",  label:"Your gas meter"},
+  {key:"fueltank",  label:"Your fuel tank"},
+  {key:"house",     label:"The side of the house where the unit goes"},
+  {key:"walkvideo", label:"A short video walking the area"}
+];
+var MEDIA_MAX = 100*1024*1024;   /* 100 MB / ~2 minutes — stated before they pick */
+var MEDIA_IMG = /^(image\/(jpeg|png|webp|gif|heic|heif))$/i;
+var MEDIA_VID = /^(video\/(mp4|quicktime|webm|x-m4v|3gpp))$/i;
+function mediaMimeOk(t){ return MEDIA_IMG.test(t) || MEDIA_VID.test(t); }
+
+/* derived state — one phase, computed once, both views agree */
+function mediaPhase(){
+  if(!waitMedia || !Array.isArray(waitMedia.items) || !waitMedia.items.length) return null;
+  return media.length ? "received" : "waiting";
+}
+function mediaLabelFor(m){
+  if(!m) return "";
+  if(m.item==="extra") return "Added by the customer";
+  var it = (waitMedia && Array.isArray(waitMedia.items) ? waitMedia.items : []).find(function(x){ return x.key===m.item; });
+  return it ? it.label : "Added by the customer";
+}
+function mediaTimeStr(ts){
+  try{ return new Date(ts).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}); }catch(e){ return ""; }
+}
+
+/* ---- rep: the picker that replaces the question card while open ---- */
+function openWaitPicker(){
+  if(isCustomerView()) return;
+  var card = document.getElementById("flowCard");
+  var prior = {};
+  (waitMedia && waitMedia.items || []).forEach(function(i){ prior[i.key] = true; });
+  card.innerHTML =
+    '<div class="partline"><span class="partchip p3">Pictures / videos</span></div>'+
+    '<p class="qtext">What do you need from the customer?</p>'+
+    '<p class="qhelp">This list heads their view in this order. Skipping here never answers a question and never paints the diagram — every unanswered question stays open.</p>'+
+    MEDIA_REQUESTS.map(function(r){
+      return '<label class="waititem"><input type="checkbox" value="'+r.key+'"'+(prior[r.key]?' checked':'')+'><span>'+r.label+'</span></label>';
+    }).join("")+
+    '<input type="text" id="waitFree" maxlength="120" placeholder="Anything else you need — in the customer’s words" style="width:100%;box-sizing:border-box;margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:var(--surface);color:var(--ink)">'+
+    '<div class="qnav"><button class="btn" id="waitCancel">← Back to questions</button><span class="spacer"></span>'+
+    '<button class="btn primary" id="waitSet" disabled>Skip — waiting on pictures/videos</button></div>';
+  function refreshSet(){
+    var n = card.querySelectorAll("input[type=checkbox]:checked").length +
+            (document.getElementById("waitFree").value.trim() ? 1 : 0);
+    document.getElementById("waitSet").disabled = !n;
+  }
+  card.querySelectorAll("input[type=checkbox]").forEach(function(cb){ cb.addEventListener("change", refreshSet); });
+  document.getElementById("waitFree").addEventListener("input", refreshSet);
+  document.getElementById("waitCancel").addEventListener("click", function(){ renderFlow(); });
+  document.getElementById("waitSet").addEventListener("click", function(){
+    var items = [];
+    card.querySelectorAll("input[type=checkbox]:checked").forEach(function(cb){
+      var r = MEDIA_REQUESTS.find(function(x){ return x.key===cb.value; });
+      if(r) items.push({key:r.key, label:r.label});
+    });
+    var free = document.getElementById("waitFree").value.trim();
+    if(free) items.push({key:"custom", label:free});
+    if(!items.length) return;
+    waitMedia = {items:items, ts:Date.now()};
+    markSessionEdit(); queueState();
+    renderFlow(); renderSummary(); paintMediaUI();
+  });
+}
+
+/* ---- rep: clear the disposition — media and prior answers stay ---- */
+function clearWaitMedia(){
+  waitMedia = null;
+  markSessionEdit(); queueState();
+  renderFlow(); renderSummary(); paintMediaUI();
+}
+
+/* ---- the three surfaces, painted from the same record ---- */
+function paintMediaUI(){
+  var phase = mediaPhase();
+  var wb = document.getElementById("waitBar");
+  if(wb){
+    if(phase && !isCustomerView()){
+      wb.hidden = false;
+      wb.innerHTML =
+        '<b>'+(phase==="received" ? "Pictures received" : "Waiting on pictures/videos")+'</b>'+
+        '<span class="lnote">'+(phase==="received"
+          ? "Customer media is in — clear this when you're ready to keep going."
+          : "The customer's view leads with your request list. Nothing here answers a question.")+'</span>'+
+        '<button class="btn" id="waitClear">'+(phase==="received" ? "Resume the build" : "Stop waiting")+'</button>';
+      document.getElementById("waitClear").addEventListener("click", clearWaitMedia);
+    } else { wb.hidden = true; wb.innerHTML = ""; }
+  }
+  var mc = document.getElementById("mediaCard");
+  if(mc){
+    if(phase && isCustomerView()){ mc.hidden = false; renderMediaCard(mc); }
+    else { mc.hidden = true; mc.innerHTML = ""; }
+  }
+  var mp = document.getElementById("mediaPanel");
+  if(mp){
+    if(media.length && !isCustomerView()){ mp.hidden = false; renderMediaPanel(mp); }
+    else { mp.hidden = true; mp.innerHTML = ""; }
+  }
+}
+
+/* ---- customer lead surface: the request list first, everything below ---- */
+function mediaThumbHTML(m){
+  var url = "/api/media?code="+encodeURIComponent(LS.code)+"&id="+encodeURIComponent(m.id);
+  var inner = MEDIA_VID.test(m.mime)
+    ? '<video src="'+url+'" preload="metadata" playsinline controls></video>'
+    : '<a href="'+url+'" target="_blank" rel="noopener"><img src="'+url+'" loading="lazy" alt=""></a>';
+  return '<span class="medthumb">'+inner+
+    '<div class="medcap">'+escH(mediaLabelFor(m))+' · '+mediaTimeStr(m.ts)+'</div></span>';
+}
+/* ---- customer lead surface: the request list first, everything below ---- */
+function renderMediaCard(mc){
+  var phase = mediaPhase();
+  var items = (waitMedia && waitMedia.items) || [];
+  var extras = media.filter(function(m){ return m.item==="extra"; });
+  var rows = items.map(function(it){
+    var got = !!it.done;
+    var ms = media.filter(function(m){ return m.item===it.key; });
+    return '<div class="medrow'+(got?" got":"")+'" data-item="'+it.key+'">'+
+      '<div class="medlab">'+escH(it.label)+
+        '<div class="medstat">'+(got ? "Received — thank you" : "")+'</div>'+
+        ms.map(mediaThumbHTML).join("")+
+        '<div class="medstat" data-upstat="'+it.key+'"></div>'+
+      '</div>'+
+      '<button class="btn" data-addmedia="'+it.key+'">Add a photo or video</button>'+
+    '</div>';
+  }).join("");
+  mc.innerHTML =
+    '<h2 style="margin-top:0">'+(phase==="received" ? "Pictures received" : "We need a few pictures or videos")+'</h2>'+
+    '<p class="qhelp">'+(phase==="received"
+      ? "Everything you sent is below. You can still add to any item or send extra."
+      : "Tap an item below to send it — photos or videos up to 100&nbsp;MB each (about 2 minutes of video).")+'</p>'+
+    rows+
+    '<div class="medrow'+(extras.length?" got":"")+'"><div class="medlab">Anything else that might help'+
+      extras.map(mediaThumbHTML).join("")+
+      '<div class="medstat" data-upstat="extra"></div></div>'+
+    '<button class="btn" data-addmedia="extra">Add another photo or video</button></div>';
+  mc.querySelectorAll("[data-addmedia]").forEach(function(b){
+    b.addEventListener("click", function(){ pickMediaFor(b.dataset.addmedia, b); });
+  });
+}
+
+/* ---- rep panel: every stored item, labeled + timed, tap to open ---- */
+function renderMediaPanel(mp){
+  mp.innerHTML =
+    '<h2 style="margin-top:0">Customer media <span class="medstat">('+media.length+')</span></h2>'+
+    media.map(mediaThumbHTML).join("");
+}
+
+/* ---- upload path ---- */
+function pickMediaFor(itemKey, btn){
+  var inp = document.createElement("input");
+  inp.type = "file";
+  inp.accept = "image/*,video/*,.heic,.heif";
+  inp.addEventListener("change", function(){
+    var f = inp.files && inp.files[0];
+    if(f) uploadMedia(itemKey, f, btn);
+  });
+  inp.click();
+}
+function setUpstat(itemKey, txt, bad){
+  var el = document.querySelector('[data-upstat="'+itemKey+'"]');
+  if(el){ el.textContent = txt; el.style.color = bad ? "#c0392b" : ""; }
+}
+function uploadMedia(itemKey, file, btn){
+  if(!LS.code){ return; }
+  if(file.size > MEDIA_MAX){ setUpstat(itemKey, "That file is over 100 MB — pick a smaller one", true); return; }
+  var type = file.type || "";
+  if(!type && /\.(heic|heif)$/i.test(file.name||"")) type = "image/heic";
+  if(!mediaMimeOk(type)){ setUpstat(itemKey, "Photos and videos only", true); return; }
+  if(btn) btn.disabled = true;
+  setUpstat(itemKey, "Uploading…");
+  prepareMediaBlob(file, type).then(function(pre){
+    return fetch("/api/media?code="+encodeURIComponent(LS.code)+
+      "&item="+encodeURIComponent(itemKey)+
+      "&name="+encodeURIComponent(file.name||"media"),
+      {method:"POST", headers:{"content-type":pre.type||"application/octet-stream"}, body:pre.blob});
+  }).then(function(r){
+    if(btn) btn.disabled = false;
+    if(!r.ok){ return r.text().then(function(t){ setUpstat(itemKey, t || "Upload failed — try again", true); }); }
+    /* the stored record arrives over the socket like an answer does — the
+       row checks off when the server's record says it did, never before */
+    setUpstat(itemKey, "Received");
+  }).catch(function(){
+    if(btn) btn.disabled = false;
+    setUpstat(itemKey, "Upload failed — check your connection and try again", true);
+  });
+}
+/* HEIC/HEIF won't paint in most browsers — decode and re-code to JPEG when
+   the engine can; when it can't, send the original untouched (the rep's
+   device may still open it) */
+function prepareMediaBlob(file, type){
+  if(!/^image\/(heic|heif)$/i.test(type) || typeof createImageBitmap!=="function"){
+    return Promise.resolve({blob:file, type:type||file.type});
+  }
+  return createImageBitmap(file).then(function(bmp){
+    var cv = document.createElement("canvas");
+    cv.width = bmp.width; cv.height = bmp.height;
+    cv.getContext("2d").drawImage(bmp, 0, 0);
+    return new Promise(function(res){
+      cv.toBlob(function(b){ res(b ? {blob:b, type:"image/jpeg"} : {blob:file, type:type}); }, "image/jpeg", 0.9);
+    });
+  }).catch(function(){ return {blob:file, type:type}; });
+}
+
+/* ROLE GATE — the joined customer view never renders rep machinery. These
+   are removed from the markup (born-dark, like the diagram pieces), not
+   CSS-hidden: the mode switches, the sessions/pricing cards, the rep's
+   start-over/live-start buttons, and inside the live bar everything except
+   the customer's own name gate and Leave. Simulate-an-outage stays — it is
+   the customer's tool as much as the rep's (ruling Jan 1, 2027). The role
+   is fixed at load time by the URL, so nothing rep-side can reappear. */
+if(LS.role==="customer"){
+  document.querySelectorAll(".modebar,#tradeBar,#sessCard,#pbCard,#liveBtn,#resetBtn").forEach(function(el){ el.remove(); });
+  ["liveLabel","liveCode","liveLink","liveCopy","liveRejoin","liveNewSess","newSessBox","liveNote","waitBar","mediaPanel"].forEach(function(id){ var el=document.getElementById(id); if(el) el.remove(); });
+  var ldot = document.querySelector("#liveBar .live-dot"); if(ldot) ldot.remove();
+}
 if(LS.pendingCode){
   document.getElementById("jcCode").textContent = LS.pendingCode;
   /* the link reloads the record: pull the stored state over plain HTTP

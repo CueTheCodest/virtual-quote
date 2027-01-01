@@ -14,6 +14,17 @@ const dom = new JSDOM(html, {
   }
 });
 const w = dom.window;
+/* a second DOM booted as the rep — the role gate removes rep furniture from
+   the customer DOM at load, so host-side markup assertions need this view */
+const rdom = new JSDOM(html, {
+  runScripts: "dangerously",
+  url: "http://localhost/",
+  beforeParse(window){
+    window.WebSocket = class { constructor(){ this.readyState = 0; } send(){} close(){} };
+    window.fetch = function(){ return Promise.resolve({ ok:true, json:()=>Promise.resolve({exists:false}), text:()=>Promise.resolve("{}") }); };
+  }
+});
+const rw = rdom.window;
 
 let pass = 0, fail = 0;
 function ok(cond, msg){ if(cond){ pass++; console.log("  PASS", msg); } else { fail++; console.log("  FAIL", msg); } }
@@ -45,33 +56,34 @@ function paintAll(){
   await sleep(300);
 
   /* ============ REP / HOST — byte-identical labels ============ */
-  w.LS.role = "rep"; w.LS.code = "ZXZN28";
-  ok(w.modeNoteHTML("rehash").indexOf("<b>Rehash build-out.</b>") === 0 || w.modeNoteHTML("rehash").indexOf("Rehash build-out.") >= 0,
+  rw.LS.role = "rep"; rw.LS.code = "ZXZN28";
+  ok(rw.modeNoteHTML("rehash").indexOf("<b>Rehash build-out.</b>") === 0 || rw.modeNoteHTML("rehash").indexOf("Rehash build-out.") >= 0,
      "host rehash note keeps 'Rehash build-out.' lead");
-  ok(/The full ServiceTitan questionnaire/.test(w.modeNoteHTML("rehash")), "host rehash note keeps ServiceTitan wording");
-  ok(w.modeNoteHTML("potp").indexOf("Price over the phone.") >= 0, "host potp note unchanged");
+  ok(/The full ServiceTitan questionnaire/.test(rw.modeNoteHTML("rehash")), "host rehash note keeps ServiceTitan wording");
+  ok(rw.modeNoteHTML("potp").indexOf("Price over the phone.") >= 0, "host potp note unchanged");
 
-  w.mode = "rehash"; w.cameFromPotp = false; w.finished = false;
-  ok(w.buildSpec().indexOf("Mode: Rehash build-out / virtual appointment") >= 0, "host spec: rehash mode line byte-identical");
-  w.mode = "potp";
-  ok(w.buildSpec().indexOf("Mode: Price over the phone (stopped at the information wall)") >= 0, "host spec: potp mode line byte-identical");
-  w.mode = "rehash"; w.cameFromPotp = true;
-  ok(w.buildSpec().indexOf("Mode: Virtual appointment (continued from POTP call)") >= 0, "host spec: cameFromPotp keeps 'POTP call'");
-  w.cameFromPotp = false;
+  rw.mode = "rehash"; rw.cameFromPotp = false; rw.finished = false;
+  ok(rw.buildSpec().indexOf("Mode: Rehash build-out / virtual appointment") >= 0, "host spec: rehash mode line byte-identical");
+  rw.mode = "potp";
+  ok(rw.buildSpec().indexOf("Mode: Price over the phone (stopped at the information wall)") >= 0, "host spec: potp mode line byte-identical");
+  rw.mode = "rehash"; rw.cameFromPotp = true;
+  ok(rw.buildSpec().indexOf("Mode: Virtual appointment (continued from POTP call)") >= 0, "host spec: cameFromPotp keeps 'POTP call'");
+  rw.cameFromPotp = false;
 
-  w.paintName();
-  ok(/Rehash build-out/.test(w.document.getElementById("modeRehash").innerHTML), "host modebar keeps 'Rehash build-out'");
-  ok(/ServiceTitan/.test(w.document.getElementById("heroSub").innerHTML), "host hero keeps ServiceTitan wording");
-  ok(/ServiceTitan job intake/.test(w.document.getElementById("footText").innerHTML), "host footer keeps ServiceTitan wording");
+  rw.paintName();
+  ok(/Rehash build-out/.test(rw.document.getElementById("modeRehash").innerHTML), "host modebar keeps 'Rehash build-out'");
+  ok(/ServiceTitan/.test(rw.document.getElementById("heroSub").innerHTML), "host hero keeps ServiceTitan wording");
+  ok(/ServiceTitan job intake/.test(rw.document.getElementById("footText").innerHTML), "host footer keeps ServiceTitan wording");
 
-  /* ============ CUSTOMER — rehash mode ============ */
+  /* ============ CUSTOMER — rehash mode ============
+     role gate: the mode furniture is ABSENT from customer markup, not hidden —
+     the customer never sees a mode switch at all */
   w.LS.role = "customer"; w.LS.code = "ZXZN28";
   w.mode = "rehash"; w.finished = false; w.cur = 0;
   paintAll();
-  var note = w.document.getElementById("modeNote").innerHTML;
-  ok(/The full questionnaire\./.test(note), "customer rehash note leads 'The full questionnaire.'");
-  ok(!/rehash|potp|servicetitan/i.test(note), "customer rehash note carries no mode name or brand");
-  ok(/Full build-out/.test(w.document.getElementById("modeRehash").innerHTML), "customer modebar reads 'Full build-out'");
+  ok(w.document.querySelector(".modebar") === null, "customer: modebar absent from markup");
+  ok(w.document.getElementById("modeNote") === null, "customer: modeNote absent from markup");
+  ok(w.document.getElementById("modeRehash") === null, "customer: mode switch absent from markup");
   ok(!/ServiceTitan/.test(w.document.getElementById("heroSub").innerHTML), "customer hero: no ServiceTitan");
   ok(!/ServiceTitan/.test(w.document.getElementById("footText").innerHTML), "customer footer: no ServiceTitan");
   ok(/^Mode: Virtual appointment$/m.test(w.buildSpec()), "customer spec mode line is plain 'Virtual appointment'");
@@ -87,8 +99,7 @@ function paintAll(){
 
   /* ============ CUSTOMER — potp mode ============ */
   w.mode = "potp"; w.finished = false; w.cur = 0; paintAll();
-  var noteP = w.document.getElementById("modeNote").innerHTML;
-  ok(!/rehash|potp|servicetitan/i.test(noteP), "customer potp note: no banned words");
+  ok(w.document.getElementById("modeNote") === null, "customer potp: modeNote still absent");
   sweep("customer/potp/questions");
   w.finished = true; w.cur = 0; paintAll();   /* potp finish card — no spec box */
   sweep("customer/potp/finished");
