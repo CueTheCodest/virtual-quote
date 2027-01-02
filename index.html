@@ -5194,7 +5194,10 @@ var LS = {ws:null, code:null, role:null, applying:false, timer:null, myId:"", le
   var sm = location.search.match(/[?&]solo=([A-Za-z0-9]{8,64})/i);
   LS.myId = "c"+Math.random().toString(36).slice(2)+Date.now().toString(36);
   if(sm) LS.soloToken = sm[1];
-  if(m){ LS.pendingCode = m[1].toUpperCase(); LS.role = "customer"; }
+  /* the rep door: the worker injects VQ_REP_DOOR only when ?rep= carries the
+     rep token — the customer link alone can never open the rep view */
+  var repDoor = typeof VQ_REP_DOOR !== "undefined" && VQ_REP_DOOR;
+  if(m){ LS.pendingCode = m[1].toUpperCase(); LS.role = repDoor ? "rep" : "customer"; }
 })();
 /* joined customer screens see plain-language labels only; the rep host and
    every solo visit are the rep view. A /session/ URL is a customer join
@@ -6062,7 +6065,8 @@ if(LS.pendingCode){
       }
     }).catch(function(){});
   }
-  connectLive(LS.pendingCode, "customer");
+  if(LS.role === "rep"){ var jcr = document.getElementById("joinCover"); if(jcr) jcr.hidden = true; }
+  connectLive(LS.pendingCode, LS.role === "rep" ? "rep" : "customer");
   /* if no snapshot or hello arrives at all, the cover becomes the error state */
   setTimeout(function(){ if(!LS.gotSnapshot) joinCoverError(); }, 10000);
 } else {

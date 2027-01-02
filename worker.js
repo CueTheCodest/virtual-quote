@@ -367,6 +367,19 @@ export default {
       return sessionStub(env, code).fetch(request);
     }
 
+    /* The rep door (the PitchMaster connection): /session/CODE?rep=<token>
+       joins the rep's own view — never the customer link, which stays the
+       only credential a customer needs. The token is checked against
+       env.REP_TOKEN before the marker is injected; a bad or absent token
+       serves the ordinary customer page untouched. */
+    if (env.REP_TOKEN && url.searchParams.get("rep") === env.REP_TOKEN
+        && /^\/session\/[A-Za-z0-9]{4,12}$/i.test(url.pathname)) {
+      return new Response(
+        INDEX_HTML.replace("<head>", "<head><script>var VQ_REP_DOOR=1;</script>"),
+        { headers: HTML_HEADERS },
+      );
+    }
+
     // Everything else is the app itself — solo mode included.
     return new Response(INDEX_HTML, { headers: HTML_HEADERS });
   },
